@@ -1,0 +1,358 @@
+import { useState, useEffect } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Card, CardContent } from '@/components/ui/card';
+import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
+import * as authApi from '@/api/auth';
+import { getErrorMessage } from '@/api/client';
+import { Trash2, Plus, Copy, Check, AlertCircle } from 'lucide-react';
+import { toast } from 'sonner';
+
+function supportsWebAuthn(): boolean {
+  return !!(navigator.credentials && window.PublicKeyCredential);
+}
+
+export function SecurityPage() {
+  const [mfaStatus, setMfaStatus] = useState<{ totp_enabled: boolean; passkey_enabled: boolean } | null>(null);
+  const [passkeys, setPasskeys] = useState<authApi.PasskeyItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const [showMFASetup, setShowMFASetup] = useState(false);
+  const [mfaSetupData, setMfaSetupData] = useState<authApi.TOTPSetupResponse | null>(null);
+  const [verifyCode, setVerifyCode] = useState('');
+  const [mfaLoading, setMfaLoading] = useState(false);
+  const [showBackupCodes, setShowBackupCodes] = useState(false);
+  const [backupCodesCopied, setBackupCodesCopied] = useState(false);
+  const [showDisableMFA, setShowDisableMFA] = useState(false);
+  const [disablePassword, setDisablePassword] = useState('');
+
+  const [passkeyName, setPasskeyName] = useState('');
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
+  const [showAddPasskey, setShowAddPasskey] = useState(false);
+
+  const supportsPasskey = supportsWebAuthn();
+
+  useEffect(() => {
+    loadSecurityData();
+  }, []);
+
+  const loadSecurityData = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [status, passkeysData] = await Promise.all([
+        authApi.getMFAStatus(),
+        authApi.listPasskeys(),
+      ]);
+      setMfaStatus(status);
+      setPasskeys(passkeysData.passkeys);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSetupMFA = async () => {
+    setMfaLoading(true);
+    setError('');
+    try {
+      const data = await authApi.setupTOTP();
+      setMfaSetupData(data);
+      setShowMFASetup(true);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setMfaLoading(false);
+    }
+  };
+
+  const handleVerifyMFA = async () => {
+    if (verifyCode.length !== 6) return;
+    setMfaLoading(true);
+    setError('');
+    try {
+      await authApi.verifyTOTPSetup(verifyCode);
+      setShowBackupCodes(true);
+      toast.success('MFA enabled');
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setMfaLoading(false);
+    }
+  };
+
+  const handleBackupCodesDone = () => {
+    setShowMFASetup(false);
+    setShowBackupCodes(false);
+    setMfaSetupData(null);
+    setVerifyCode('');
+    loadSecurityData();
+  };
+
+  const handleCopyBackupCodes = () => {
+    if (mfaSetupData?.backup_codes) {
+      navigator.clipboard.writeText(mfaSetupData.backup_codes.join('\n'));
+      setBackupCodesCopied(true);
+      toast.success('Copied');
+      setTimeout(() => setBackupCodesCopied(false), 2000);
+    }
+  };
+
+  const handleDisableMFA = async () => {
+    if (!disablePassword) return;
+    setMfaLoading(true);
+    setError('');
+    try {
+      await authApi.disableTOTP(disablePassword);
+      setShowDisableMFA(false);
+      setDisablePassword('');
+      toast.success('MFA disabled');
+      loadSecurityData();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setMfaLoading(false);
+    }
+  };
+
+  const handleAddPasskey = async () => {
+    if (!passkeyName.trim()) {
+      setError('Enter a name for this passkey');
+      return;
+    }
+    setPasskeyLoading(true);
+    setError('');
+    try {
+      const { options } = await authApi.registerPasskeyStart();
+      const credential = await navigator.credentials.create({ publicKey: options });
+
+      if (!credential || !(credential instanceof PublicKeyCredential)) {
+        throw new Error('Failed to create credential');
+      }
+
+      await authApi.registerPasskeyFinish(passkeyName, credential);
+      setShowAddPasskey(false);
+      setPasskeyName('');
+      toast.success('Passkey added');
+      loadSecurityData();
+    } catch (err) {
+      if (err instanceof Error && err.name === 'NotAllowedError') {
+        setError('Registration was cancelled');
+      } else {
+        setError(getErrorMessage(err));
+      }
+    } finally {
+      setPasskeyLoading(false);
+    }
+  };
+
+  const handleDeletePasskey = async (id: string, name: string) => {
+    if (!confirm(`Delete "${name}"?`)) return;
+    try {
+      await authApi.deletePasskey(id);
+      toast.success('Passkey deleted');
+      loadSecurityData();
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex justify-center py-12">
+        <LoadingSpinner />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold">Security</h1>
+        <p className="text-sm text-muted-foreground">Manage authentication methods</p>
+      </div>
+
+      {error && (
+        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          {error}
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* MFA */}
+        <Card>
+        <CardContent className="pt-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="font-medium">Two-Factor Authentication</h2>
+              <p className="text-sm text-muted-foreground">Extra security for your account</p>
+            </div>
+            {!showMFASetup && !showDisableMFA && (
+              <div className="flex items-center gap-3">
+                <span className={`text-xs font-medium px-2 py-1 rounded ${mfaStatus?.totp_enabled ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-500'}`}>
+                  {mfaStatus?.totp_enabled ? 'Enabled' : 'Disabled'}
+                </span>
+                {mfaStatus?.totp_enabled ? (
+                  <Button variant="destructive" size="sm" onClick={() => setShowDisableMFA(true)}>
+                    Disable
+                  </Button>
+                ) : (
+                  <Button size="sm" onClick={handleSetupMFA} disabled={mfaLoading}>
+                    {mfaLoading ? <LoadingSpinner size="sm" /> : 'Enable'}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {showMFASetup && (
+            showBackupCodes ? (
+              <div className="space-y-4 pt-4 border-t">
+                <div className="p-4 rounded-lg bg-green-50 border border-green-200">
+                  <p className="text-sm font-medium text-green-800 mb-3">Save your backup codes</p>
+                  <div className="bg-white p-3 rounded font-mono text-sm grid grid-cols-2 gap-1 border">
+                    {mfaSetupData?.backup_codes.map((code, i) => (
+                      <div key={i}>{code}</div>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={handleCopyBackupCodes}>
+                    {backupCodesCopied ? <Check className="h-4 w-4 mr-1" /> : <Copy className="h-4 w-4 mr-1" />}
+                    {backupCodesCopied ? 'Copied' : 'Copy'}
+                  </Button>
+                  <Button size="sm" onClick={handleBackupCodesDone}>Done</Button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4 pt-4 border-t">
+                <div className="flex flex-col items-center gap-3">
+                  {mfaSetupData?.qr_code_url && (
+                    <img
+                      src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(mfaSetupData.qr_code_url)}`}
+                      alt="QR Code"
+                      className="w-40 h-40 rounded border"
+                    />
+                  )}
+                  <code className="text-xs bg-muted px-2 py-1 rounded">{mfaSetupData?.secret}</code>
+                </div>
+                <div className="space-y-2">
+                  <Label>Verification code</Label>
+                  <Input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={verifyCode}
+                    onChange={(e) => setVerifyCode(e.target.value.replace(/\D/g, ''))}
+                    placeholder="000000"
+                    className="text-center tracking-widest max-w-[150px]"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={() => { setShowMFASetup(false); setMfaSetupData(null); }}>
+                    Cancel
+                  </Button>
+                  <Button size="sm" onClick={handleVerifyMFA} disabled={mfaLoading || verifyCode.length !== 6}>
+                    {mfaLoading ? <LoadingSpinner size="sm" /> : 'Verify'}
+                  </Button>
+                </div>
+              </div>
+            )
+          )}
+
+          {showDisableMFA && (
+            <div className="space-y-4 pt-4 border-t">
+              <div className="space-y-2">
+                <Label>Confirm your password</Label>
+                <Input
+                  type="password"
+                  value={disablePassword}
+                  onChange={(e) => setDisablePassword(e.target.value)}
+                  placeholder="Password"
+                  className="max-w-xs"
+                />
+              </div>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => { setShowDisableMFA(false); setDisablePassword(''); }}>
+                  Cancel
+                </Button>
+                <Button variant="destructive" size="sm" onClick={handleDisableMFA} disabled={mfaLoading || !disablePassword}>
+                  {mfaLoading ? <LoadingSpinner size="sm" /> : 'Disable MFA'}
+                </Button>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+        {/* Passkeys */}
+        {supportsPasskey && (
+          <Card>
+            <CardContent className="pt-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="font-medium">Passkeys</h2>
+                  <p className="text-sm text-muted-foreground">Passwordless authentication</p>
+                </div>
+                {!showAddPasskey && (
+                  <Button size="sm" onClick={() => setShowAddPasskey(true)}>
+                    <Plus className="h-4 w-4 mr-1" />
+                    Add
+                  </Button>
+                )}
+              </div>
+
+              {passkeys.length > 0 && (
+                <div className="space-y-2">
+                  {passkeys.map((passkey) => (
+                    <div key={passkey.id} className="flex items-center justify-between p-3 rounded-lg border">
+                      <div>
+                        <p className="text-sm font-medium">{passkey.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          Added {new Date(passkey.created_at).toLocaleDateString()}
+                        </p>
+                      </div>
+                      <Button variant="ghost" size="sm" onClick={() => handleDeletePasskey(passkey.id, passkey.name)}>
+                        <Trash2 className="h-4 w-4 text-red-500" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {showAddPasskey && (
+                <div className="space-y-4 pt-4 border-t">
+                  <div className="space-y-2">
+                    <Label>Passkey name</Label>
+                    <Input
+                      value={passkeyName}
+                      onChange={(e) => setPasskeyName(e.target.value)}
+                      placeholder="e.g., MacBook Pro"
+                      className="max-w-xs"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => { setShowAddPasskey(false); setPasskeyName(''); }}>
+                      Cancel
+                    </Button>
+                    <Button size="sm" onClick={handleAddPasskey} disabled={passkeyLoading || !passkeyName.trim()}>
+                      {passkeyLoading ? <LoadingSpinner size="sm" /> : 'Register'}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {passkeys.length === 0 && !showAddPasskey && (
+                <p className="text-sm text-muted-foreground">No passkeys registered</p>
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}
