@@ -9,7 +9,7 @@ import { getErrorMessage } from '@/api/client';
 import type { Payout, PayoutStats } from '@/types/payout';
 import { ArrowRight, Send, RefreshCw, AlertCircle, ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { CreatePayoutModal } from './CreatePayoutModal';
+import { CreatePayoutSheet } from './CreatePayoutSheet';
 import { PayoutDetailModal } from './PayoutDetailModal';
 import {
   AreaChart,
@@ -307,12 +307,11 @@ export function DashboardPage() {
         </CardContent>
       </Card>
 
-      {showCreateModal && (
-        <CreatePayoutModal
-          onClose={() => setShowCreateModal(false)}
-          onSuccess={handlePayoutSuccess}
-        />
-      )}
+      <CreatePayoutSheet
+        open={showCreateModal}
+        onOpenChange={setShowCreateModal}
+        onSuccess={handlePayoutSuccess}
+      />
 
       {selectedPayout && (
         <PayoutDetailModal

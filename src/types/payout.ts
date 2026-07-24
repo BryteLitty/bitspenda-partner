@@ -93,6 +93,7 @@ export interface CreateQuoteRequest {
   to_currency: string;
   country: string;
   source: string;
+  chain?: string;
   settlement_amount: string;
   settlement_currency: string;
 }
@@ -109,4 +110,9 @@ export interface InitializePayoutRequest {
   callback_url?: string;
   reference?: string;
   metadata?: Record<string, unknown>;
+}
+
+export interface Bank {
+  code: string;
+  name: string;
 }

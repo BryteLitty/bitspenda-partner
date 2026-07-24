@@ -58,12 +58,63 @@ function CopyField({ label, value, mono }: { label: string; value: string; mono?
   );
 }
 
+// Lightning Invoice Display
+function InvoiceDisplay({ invoice }: { invoice: string }) {
+  const [copied, setCopied] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(invoice);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="text-sm text-muted-foreground">Lightning Invoice</span>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setExpanded(!expanded)}
+            className="text-xs text-blue-600 hover:text-blue-700"
+          >
+            {expanded ? 'Collapse' : 'Expand'}
+          </button>
+          <button
+            onClick={handleCopy}
+            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded border hover:bg-muted"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3 w-3 text-green-600" />
+                <span className="text-green-600">Copied!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+      <div
+        className={`p-3 bg-muted rounded-lg text-xs font-mono break-all ${
+          expanded ? 'max-h-48 overflow-y-auto' : 'max-h-20 overflow-hidden'
+        }`}
+      >
+        {invoice}
+      </div>
+    </div>
+  );
+}
+
 // Payout Detail Modal
 function PayoutDetailModal({ payout, onClose }: { payout: Payout; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative bg-background rounded-lg border w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
+      <div className="relative bg-background rounded-lg border w-full max-w-lg mx-4 max-h-[90vh] overflow-hidden">
         <div className="flex items-center justify-between p-4 border-b">
           <h2 className="text-lg font-semibold">Payout Details</h2>
           <button onClick={onClose} className="p-1 hover:bg-muted rounded">
@@ -71,7 +122,7 @@ function PayoutDetailModal({ payout, onClose }: { payout: Payout; onClose: () =>
           </button>
         </div>
 
-        <div className="p-4 space-y-4">
+        <div className="p-4 space-y-4 overflow-y-auto max-h-[calc(90vh-130px)]">
           {/* Status */}
           <div className="flex items-center justify-between">
             <span className="text-sm text-muted-foreground">Status</span>
@@ -146,6 +197,29 @@ function PayoutDetailModal({ payout, onClose }: { payout: Payout; onClose: () =>
               {payout.beneficiary.account_number && (
                 <CopyField label="Account Number" value={payout.beneficiary.account_number} mono />
               )}
+              {payout.beneficiary.network && (
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-muted-foreground">Network</span>
+                  <span className="text-sm">{payout.beneficiary.network}</span>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* Lightning Invoice */}
+          {payout.customer_invoice && (
+            <>
+              <hr />
+              <div className="space-y-3">
+                <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Payment</h3>
+                {payout.customer_sats && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-muted-foreground">Amount (sats)</span>
+                    <span className="text-sm font-medium">{Number(payout.customer_sats).toLocaleString()} sats</span>
+                  </div>
+                )}
+                <InvoiceDisplay invoice={payout.customer_invoice} />
+              </div>
             </>
           )}
 

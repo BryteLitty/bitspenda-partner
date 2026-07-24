@@ -14,6 +14,7 @@ import { SessionsPage } from '@/features/sessions/SessionsPage';
 import { APIKeysPage } from '@/features/api-keys/APIKeysPage';
 import { PayoutsPage } from '@/features/payouts/PayoutsPage';
 import { WebhookSettingsPage } from '@/features/settings/WebhookSettingsPage';
+import { SendPage } from '@/features/send/SendPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuthStore();
@@ -82,6 +83,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <PayoutsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/send"
+          element={
+            <ProtectedRoute>
+              <SendPage />
             </ProtectedRoute>
           }
         />

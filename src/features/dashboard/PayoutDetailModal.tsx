@@ -48,11 +48,61 @@ function DetailRow({ label, value, copyable }: { label: string; value?: string |
   );
 }
 
+function InvoiceDisplay({ invoice }: { invoice: string }) {
+  const [copied, setCopied] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(invoice);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="text-sm text-muted-foreground">Lightning Invoice</span>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setExpanded(!expanded)}
+            className="text-xs text-blue-600 hover:text-blue-700"
+          >
+            {expanded ? 'Collapse' : 'Expand'}
+          </button>
+          <button
+            onClick={handleCopy}
+            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded border hover:bg-gray-50"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3 w-3 text-green-600" />
+                <span className="text-green-600">Copied!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+      <div
+        className={`p-3 bg-gray-50 rounded-lg border text-xs font-mono break-all ${
+          expanded ? 'max-h-48 overflow-y-auto' : 'max-h-20 overflow-hidden'
+        }`}
+      >
+        {invoice}
+      </div>
+    </div>
+  );
+}
+
 export function PayoutDetailModal({ payout, onClose }: PayoutDetailModalProps) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative bg-white rounded-xl shadow-xl w-full max-w-md mx-4 max-h-[90vh] overflow-hidden">
+      <div className="relative bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 max-h-[90vh] overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b">
           <h2 className="text-lg font-semibold">Transaction Details</h2>
@@ -119,15 +169,10 @@ export function PayoutDetailModal({ payout, onClose }: PayoutDetailModalProps) {
 
           {/* Lightning Invoice */}
           {payout.customer_invoice && (
-            <div className="mt-4 space-y-1">
+            <div className="mt-4 space-y-2">
               <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Payment</h3>
               <DetailRow label="Sats" value={payout.customer_sats} />
-              <div className="py-2">
-                <span className="text-sm text-muted-foreground">Invoice</span>
-                <div className="mt-1 p-2 bg-gray-50 rounded border text-xs font-mono break-all">
-                  {payout.customer_invoice.slice(0, 50)}...
-                </div>
-              </div>
+              <InvoiceDisplay invoice={payout.customer_invoice} />
             </div>
           )}
 

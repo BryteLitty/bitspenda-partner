@@ -183,13 +183,7 @@ export async function registerPasskeyFinish(
   credential: PublicKeyCredential
 ): Promise<void> {
   const attestation = serializeAttestationResponse(credential);
-  console.log('Sending attestation:', JSON.stringify(attestation, null, 2));
-  try {
-    await apiClient.post('/tenant/passkeys/register/finish', { name, attestation });
-  } catch (err) {
-    console.error('Register finish error:', err);
-    throw err;
-  }
+  await apiClient.post('/tenant/passkeys/register/finish', { name, attestation });
 }
 
 export async function deletePasskey(id: string): Promise<void> {
