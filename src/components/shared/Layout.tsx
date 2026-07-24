@@ -15,7 +15,6 @@ import {
   Key,
   CreditCard,
   Webhook,
-  Send,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -46,7 +45,6 @@ export function Layout({ children }: LayoutProps) {
 
   const navigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-    { name: 'Send', href: '/send', icon: Send },
     { name: 'Transactions', href: '/payouts', icon: CreditCard },
     { name: 'API Keys', href: '/api-keys', icon: Key },
     { name: 'Webhooks', href: '/settings/webhook', icon: Webhook },
