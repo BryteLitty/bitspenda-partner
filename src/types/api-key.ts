@@ -11,7 +11,8 @@ export interface APIKey {
 
 export interface CreateAPIKeyRequest {
   name: string;
-  totp_code: string; // 6-digit TOTP code for verification
+  totp_code?: string; // 6-digit TOTP code for verification
+  passkey_assertion?: object; // Passkey assertion for verification
 }
 
 export interface CreateAPIKeyResponse {
@@ -28,4 +29,6 @@ export interface APIKeyListResponse {
 
 export interface MFAStatusResponse {
   mfa_enabled: boolean;
+  totp_enabled?: boolean;
+  passkey_enabled?: boolean;
 }

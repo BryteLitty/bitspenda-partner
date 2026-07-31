@@ -5,20 +5,31 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import * as apiKeysApi from '@/api/api-keys';
 import { getErrorMessage } from '@/api/client';
-import type { APIKey, CreateAPIKeyResponse } from '@/types/api-key';
-import { Plus, Trash2, Copy, Check, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import type { APIKey, CreateAPIKeyResponse, MFAStatusResponse } from '@/types/api-key';
+import { Plus, Trash2, Copy, Check, AlertCircle, Eye, EyeOff, Fingerprint, Smartphone } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 
 export function APIKeysPage() {
   const [keys, setKeys] = useState<APIKey[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [mfaEnabled, setMfaEnabled] = useState<boolean | null>(null);
+  const [mfaStatus, setMfaStatus] = useState<MFAStatusResponse | null>(null);
 
   const [showCreate, setShowCreate] = useState(false);
-  const [createStep, setCreateStep] = useState<'name' | 'verify'>('name');
+  const [createStep, setCreateStep] = useState<'name' | 'method' | 'verify'>('name');
+  const [verifyMethod, setVerifyMethod] = useState<'totp' | 'passkey'>('totp');
   const [newKeyName, setNewKeyName] = useState('');
   const [totpCode, setTotpCode] = useState('');
   const [creating, setCreating] = useState(false);
@@ -29,15 +40,17 @@ export function APIKeysPage() {
   const [showKey, setShowKey] = useState(false);
 
   const [revoking, setRevoking] = useState<string | null>(null);
+  const [revokeDialogOpen, setRevokeDialogOpen] = useState(false);
+  const [keyToRevoke, setKeyToRevoke] = useState<APIKey | null>(null);
 
   const loadData = useCallback(async () => {
     try {
-      const [keysData, mfaStatus] = await Promise.all([
+      const [keysData, status] = await Promise.all([
         apiKeysApi.listAPIKeys(true),
         apiKeysApi.checkMFAStatus(),
       ]);
       setKeys(keysData);
-      setMfaEnabled(mfaStatus);
+      setMfaStatus(status);
       setError('');
     } catch (err) {
       setError(getErrorMessage(err));
@@ -53,12 +66,13 @@ export function APIKeysPage() {
   const resetCreateState = () => {
     setShowCreate(false);
     setCreateStep('name');
+    setVerifyMethod('totp');
     setNewKeyName('');
     setTotpCode('');
     setCreateError('');
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const handleCreateWithTOTP = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!newKeyName.trim()) {
@@ -88,17 +102,66 @@ export function APIKeysPage() {
     }
   };
 
-  const handleRevoke = async (id: string) => {
-    if (!confirm('Revoke this API key? This cannot be undone.')) return;
+  const handleCreateWithPasskey = async () => {
+    if (!newKeyName.trim()) {
+      setCreateError('Enter a key name');
+      return;
+    }
 
-    setRevoking(id);
+    setCreating(true);
+    setCreateError('');
+
     try {
-      await apiKeysApi.revokeAPIKey(id);
+      const { options } = await apiKeysApi.passkeyChallenge();
+      const credential = await navigator.credentials.get({ publicKey: options });
+      if (!credential) {
+        setCreateError('Passkey verification cancelled');
+        setCreating(false);
+        return;
+      }
+      const result = await apiKeysApi.createAPIKeyWithPasskey(newKeyName, credential as PublicKeyCredential);
+      setNewKey(result);
+      resetCreateState();
+      loadData();
+    } catch (err) {
+      setCreateError(getErrorMessage(err));
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const proceedToVerify = () => {
+    setCreateError('');
+    const hasBothMethods = mfaStatus?.totp_enabled && mfaStatus?.passkey_enabled;
+    if (hasBothMethods) {
+      setCreateStep('method');
+    } else if (mfaStatus?.passkey_enabled) {
+      setVerifyMethod('passkey');
+      setCreateStep('verify');
+    } else {
+      setVerifyMethod('totp');
+      setCreateStep('verify');
+    }
+  };
+
+  const openRevokeDialog = (key: APIKey) => {
+    setKeyToRevoke(key);
+    setRevokeDialogOpen(true);
+  };
+
+  const handleRevoke = async () => {
+    if (!keyToRevoke) return;
+
+    setRevoking(keyToRevoke.id);
+    setRevokeDialogOpen(false);
+    try {
+      await apiKeysApi.revokeAPIKey(keyToRevoke.id);
       loadData();
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setRevoking(null);
+      setKeyToRevoke(null);
     }
   };
 
@@ -130,7 +193,7 @@ export function APIKeysPage() {
           <h1 className="text-2xl font-semibold">API Keys</h1>
           <p className="text-sm text-muted-foreground">Manage API access</p>
         </div>
-        {mfaEnabled && !showCreate && !newKey && (
+        {mfaStatus?.mfa_enabled && !showCreate && !newKey && (
           <Button onClick={() => setShowCreate(true)} size="sm">
             <Plus className="mr-1 h-4 w-4" />
             New Key
@@ -146,10 +209,10 @@ export function APIKeysPage() {
       )}
 
       {/* MFA Required */}
-      {mfaEnabled === false && (
+      {mfaStatus && !mfaStatus.mfa_enabled && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
           <p className="text-sm font-medium text-amber-800">MFA required</p>
-          <p className="text-sm text-amber-700 mt-1">Enable two-factor authentication to create API keys.</p>
+          <p className="text-sm text-amber-700 mt-1">Enable two-factor authentication or a passkey to create API keys.</p>
           <Link to="/security">
             <Button variant="outline" size="sm" className="mt-3">
               Enable MFA
@@ -211,7 +274,7 @@ export function APIKeysPage() {
             <div className="flex gap-2">
               <Button
                 disabled={!newKeyName.trim()}
-                onClick={() => { setCreateError(''); setCreateStep('verify'); }}
+                onClick={proceedToVerify}
                 size="sm"
               >
                 Continue
@@ -224,8 +287,47 @@ export function APIKeysPage() {
         </Card>
       )}
 
-      {/* Create Form - Step 2 */}
-      {showCreate && createStep === 'verify' && (
+      {/* Create Form - Step 2: Method Selection */}
+      {showCreate && createStep === 'method' && (
+        <Card>
+          <CardContent className="pt-6 space-y-4">
+            <div>
+              <h2 className="font-medium">Choose Verification Method</h2>
+              <p className="text-sm text-muted-foreground">How would you like to verify your identity?</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => { setVerifyMethod('passkey'); setCreateStep('verify'); }}
+                className="flex items-center gap-3 p-4 rounded-lg border-2 hover:border-primary hover:bg-accent transition-colors text-left"
+              >
+                <Fingerprint className="h-6 w-6 text-primary" />
+                <div>
+                  <p className="font-medium">Passkey</p>
+                  <p className="text-xs text-muted-foreground">Use biometrics or security key</p>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setVerifyMethod('totp'); setCreateStep('verify'); }}
+                className="flex items-center gap-3 p-4 rounded-lg border-2 hover:border-primary hover:bg-accent transition-colors text-left"
+              >
+                <Smartphone className="h-6 w-6 text-primary" />
+                <div>
+                  <p className="font-medium">Authenticator App</p>
+                  <p className="text-xs text-muted-foreground">Enter 6-digit code</p>
+                </div>
+              </button>
+            </div>
+            <Button variant="outline" size="sm" onClick={() => setCreateStep('name')}>
+              Back
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Create Form - Step 3: Verify with TOTP */}
+      {showCreate && createStep === 'verify' && verifyMethod === 'totp' && (
         <Card>
           <CardContent className="pt-6 space-y-4">
             <div>
@@ -238,7 +340,7 @@ export function APIKeysPage() {
                 {createError}
               </div>
             )}
-            <form onSubmit={handleCreate} className="space-y-4">
+            <form onSubmit={handleCreateWithTOTP} className="space-y-4">
               <div className="space-y-2">
                 <Label>6-digit code</Label>
                 <Input
@@ -265,6 +367,38 @@ export function APIKeysPage() {
         </Card>
       )}
 
+      {/* Create Form - Step 3: Verify with Passkey */}
+      {showCreate && createStep === 'verify' && verifyMethod === 'passkey' && (
+        <Card>
+          <CardContent className="pt-6 space-y-4">
+            <div>
+              <h2 className="font-medium">Verify Identity</h2>
+              <p className="text-sm text-muted-foreground">Use your passkey to continue</p>
+            </div>
+            {createError && (
+              <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                {createError}
+              </div>
+            )}
+            <div className="flex flex-col items-center py-4">
+              <Fingerprint className="h-12 w-12 text-primary mb-3" />
+              <p className="text-sm text-muted-foreground text-center">
+                Click the button below and follow your browser's prompts
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Button onClick={handleCreateWithPasskey} disabled={creating} size="sm">
+                {creating ? <LoadingSpinner size="sm" /> : 'Verify with Passkey'}
+              </Button>
+              <Button type="button" variant="outline" size="sm" onClick={() => setCreateStep('name')}>
+                Back
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Active Keys */}
         <Card className={revokedKeys.length === 0 ? 'lg:col-span-2' : ''}>
@@ -287,7 +421,7 @@ export function APIKeysPage() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() => handleRevoke(key.id)}
+                      onClick={() => openRevokeDialog(key)}
                       disabled={revoking === key.id}
                       className="shrink-0"
                     >
@@ -323,6 +457,25 @@ export function APIKeysPage() {
           </Card>
         )}
       </div>
+
+      {/* Revoke Confirmation Dialog */}
+      <AlertDialog open={revokeDialogOpen} onOpenChange={setRevokeDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Revoke API Key</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to revoke <span className="font-medium">{keyToRevoke?.name}</span>?
+              This action cannot be undone and any applications using this key will stop working.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleRevoke} className="bg-red-600 hover:bg-red-700">
+              Revoke Key
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
