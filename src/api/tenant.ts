@@ -8,6 +8,7 @@ export interface TenantProfile {
   phone: string | null;
   email: string | null;
   country: string | null;
+  contact_name: string | null;
   status: string;
 }
 
@@ -15,7 +16,9 @@ export interface UpdateProfileRequest {
   name?: string;
   address?: string;
   phone?: string;
+  email?: string;
   country?: string;
+  contact_name?: string;
 }
 
 export async function getProfile(): Promise<TenantProfile> {

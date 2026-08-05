@@ -8,7 +8,7 @@ import { useAuthStore } from '@/stores/authStore';
 import * as authApi from '@/api/auth';
 import * as tenantApi from '@/api/tenant';
 import { getErrorMessage } from '@/api/client';
-import { Check, AlertCircle } from 'lucide-react';
+import { Check, AlertCircle, Building2, User, Lock } from 'lucide-react';
 
 export function ProfilePage() {
   const { admin } = useAuthStore();
@@ -17,7 +17,9 @@ export function ProfilePage() {
   const [tenantName, setTenantName] = useState('');
   const [tenantAddress, setTenantAddress] = useState('');
   const [tenantPhone, setTenantPhone] = useState('');
+  const [tenantEmail, setTenantEmail] = useState('');
   const [tenantCountry, setTenantCountry] = useState('');
+  const [contactName, setContactName] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
   const [profileError, setProfileError] = useState('');
   const [profileSuccess, setProfileSuccess] = useState('');
@@ -42,7 +44,9 @@ export function ProfilePage() {
       setTenantName(profile.name || '');
       setTenantAddress(profile.address || '');
       setTenantPhone(profile.phone || '');
+      setTenantEmail(profile.email || '');
       setTenantCountry(profile.country || '');
+      setContactName(profile.contact_name || '');
     } catch (err) {
       setProfileError(getErrorMessage(err));
     } finally {
@@ -55,18 +59,14 @@ export function ProfilePage() {
     setProfileError('');
     setProfileSuccess('');
 
-    if (!tenantName.trim()) {
-      setProfileError('Name is required');
-      return;
-    }
-
     setSavingProfile(true);
     try {
       await tenantApi.updateProfile({
-        name: tenantName,
         address: tenantAddress || undefined,
         phone: tenantPhone || undefined,
+        email: tenantEmail || undefined,
         country: tenantCountry || undefined,
+        contact_name: contactName || undefined,
       });
       setProfileSuccess('Profile updated');
       setEditingProfile(false);
@@ -146,20 +146,22 @@ export function ProfilePage() {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Profile Card */}
-        <Card className="lg:col-span-1">
+      <div className="space-y-6">
+        {/* Profile Header Card */}
+        <Card>
           <CardContent className="pt-6">
-            <div className="flex flex-col items-center text-center">
-              <div className="h-16 w-16 rounded-full bg-gradient-to-br from-[#F7931A] to-[#974F23] flex items-center justify-center text-white text-xl font-bold">
+            <div className="flex items-center gap-4">
+              <div className="h-16 w-16 rounded-full bg-gradient-to-br from-[#F7931A] to-[#974F23] flex items-center justify-center text-white text-xl font-bold shrink-0">
                 {getInitials(tenantName)}
               </div>
-              <h2 className="mt-4 font-semibold">{tenantName || 'Your Company'}</h2>
-              <p className="text-sm text-muted-foreground">{admin?.email}</p>
-              {fullName && (
-                <p className="text-sm text-muted-foreground mt-1">{fullName}</p>
-              )}
-              <span className={`mt-3 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+              <div className="flex-1 min-w-0">
+                <h2 className="text-xl font-semibold truncate">{tenantName || 'Your Company'}</h2>
+                <p className="text-sm text-muted-foreground">{admin?.email}</p>
+                {fullName && (
+                  <p className="text-sm text-muted-foreground">{fullName}</p>
+                )}
+              </div>
+              <span className={`shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
                 admin?.is_active ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'
               }`}>
                 {admin?.is_active ? 'Active' : 'Inactive'}
@@ -168,138 +170,150 @@ export function ProfilePage() {
           </CardContent>
         </Card>
 
-        {/* Details Card */}
-        <Card className="lg:col-span-2">
-          <CardContent className="pt-6">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-semibold">Details</h2>
-              {!editingProfile && (
-                <Button variant="outline" size="sm" onClick={() => setEditingProfile(true)}>
-                  Edit
-                </Button>
-              )}
-            </div>
-
-            {editingProfile ? (
-              <form onSubmit={handleSaveProfile} className="space-y-4">
-                {profileError && (
-                  <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                    {profileError}
+        <div className="grid gap-6 lg:grid-cols-2">
+          {/* Business Info Card - Read Only */}
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center gap-2 mb-4">
+                <Building2 className="h-5 w-5 text-muted-foreground" />
+                <h2 className="font-semibold">Business Information</h2>
+              </div>
+              <div className="space-y-4">
+                <div>
+                  <p className="text-xs text-muted-foreground uppercase tracking-wide">Business Name</p>
+                  <p className="font-medium mt-1">{tenantName || '-'}</p>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <p className="text-xs text-muted-foreground uppercase tracking-wide">Country</p>
+                    <p className="font-medium mt-1">{tenantCountry || '-'}</p>
                   </div>
-                )}
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="tenantName">Name</Label>
-                    <Input
-                      id="tenantName"
-                      value={tenantName}
-                      onChange={(e) => setTenantName(e.target.value)}
-                      placeholder="Company or full name"
-                    />
+                  <div>
+                    <p className="text-xs text-muted-foreground uppercase tracking-wide">Address</p>
+                    <p className="font-medium mt-1">{tenantAddress || '-'}</p>
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="tenantPhone">Phone</Label>
-                    <Input
-                      id="tenantPhone"
-                      type="tel"
-                      value={tenantPhone}
-                      onChange={(e) => setTenantPhone(e.target.value)}
-                      placeholder="+1 234 567 8900"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="tenantAddress">Address</Label>
-                    <Input
-                      id="tenantAddress"
-                      value={tenantAddress}
-                      onChange={(e) => setTenantAddress(e.target.value)}
-                      placeholder="123 Main St, City"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="tenantCountry">Country</Label>
-                    <Input
-                      id="tenantCountry"
-                      value={tenantCountry}
-                      onChange={(e) => setTenantCountry(e.target.value)}
-                      placeholder="United States"
-                    />
-                  </div>
-                </div>
-
-                <div className="flex gap-2">
-                  <Button type="submit" disabled={savingProfile} size="sm">
-                    {savingProfile ? <LoadingSpinner size="sm" /> : 'Save'}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setEditingProfile(false);
-                      setProfileError('');
-                    }}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            ) : (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div>
-                  <p className="text-sm text-muted-foreground">Name</p>
-                  <p className="font-medium">{tenantName || '-'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Phone</p>
-                  <p className="font-medium">{tenantPhone || '-'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Address</p>
-                  <p className="font-medium">{tenantAddress || '-'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Country</p>
-                  <p className="font-medium">{tenantCountry || '-'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Email</p>
-                  <p className="font-medium">{admin?.email || '-'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Account</p>
-                  <p className="font-medium">{fullName || '-'}</p>
                 </div>
               </div>
-            )}
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+
+          {/* Contact Person Card - Editable */}
+          <Card>
+            <CardContent className="pt-6">
+              <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center gap-2">
+                  <User className="h-5 w-5 text-muted-foreground" />
+                  <h2 className="font-semibold">Contact Person</h2>
+                </div>
+                {!editingProfile && (
+                  <Button variant="outline" size="sm" onClick={() => setEditingProfile(true)}>
+                    Edit
+                  </Button>
+                )}
+              </div>
+
+              {editingProfile ? (
+                <form onSubmit={handleSaveProfile} className="space-y-4">
+                  {profileError && (
+                    <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      {profileError}
+                    </div>
+                  )}
+
+                  <div className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="contactName">Full Name</Label>
+                      <Input
+                        id="contactName"
+                        value={contactName}
+                        onChange={(e) => setContactName(e.target.value)}
+                        placeholder="John Doe"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="tenantEmail">Email</Label>
+                      <Input
+                        id="tenantEmail"
+                        type="email"
+                        value={tenantEmail}
+                        onChange={(e) => setTenantEmail(e.target.value)}
+                        placeholder="contact@company.com"
+                      />
+                      <p className="text-xs text-muted-foreground">Used for notifications</p>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="tenantPhone">Phone</Label>
+                      <Input
+                        id="tenantPhone"
+                        type="tel"
+                        value={tenantPhone}
+                        onChange={(e) => setTenantPhone(e.target.value)}
+                        placeholder="+1 234 567 8900"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex gap-2 pt-2">
+                    <Button type="submit" disabled={savingProfile} size="sm">
+                      {savingProfile ? <LoadingSpinner size="sm" /> : 'Save Changes'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        setEditingProfile(false);
+                        setProfileError('');
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <div className="space-y-4">
+                  <div>
+                    <p className="text-xs text-muted-foreground uppercase tracking-wide">Full Name</p>
+                    <p className="font-medium mt-1">{contactName || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground uppercase tracking-wide">Email</p>
+                    <p className="font-medium mt-1">{tenantEmail || '-'}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground uppercase tracking-wide">Phone</p>
+                    <p className="font-medium mt-1">{tenantPhone || '-'}</p>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
 
         {/* Change Password Card */}
-        <Card className="lg:col-span-3">
+        <Card>
           <CardContent className="pt-6">
-            <h2 className="font-semibold mb-4">Change Password</h2>
+            <div className="flex items-center gap-2 mb-6">
+              <Lock className="h-5 w-5 text-muted-foreground" />
+              <h2 className="font-semibold">Change Password</h2>
+            </div>
 
-            <form onSubmit={handleChangePassword} className="space-y-4">
+            <form onSubmit={handleChangePassword}>
               {passwordError && (
-                <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 mb-4">
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   {passwordError}
                 </div>
               )}
               {passwordSuccess && (
-                <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 p-3 text-sm text-green-700">
+                <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 p-3 text-sm text-green-700 mb-4">
                   <Check className="h-4 w-4" />
                   {passwordSuccess}
                 </div>
               )}
 
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-3 mb-4">
                 <div className="space-y-2">
                   <Label htmlFor="currentPassword">Current Password</Label>
                   <Input
@@ -307,6 +321,7 @@ export function ProfilePage() {
                     type="password"
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="••••••••"
                   />
                 </div>
                 <div className="space-y-2">
@@ -316,6 +331,7 @@ export function ProfilePage() {
                     type="password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="••••••••"
                   />
                 </div>
                 <div className="space-y-2">
@@ -325,12 +341,14 @@ export function ProfilePage() {
                     type="password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="••••••••"
                   />
                 </div>
               </div>
 
               <Button
                 type="submit"
+                size="sm"
                 disabled={changingPassword || !currentPassword || !newPassword || !confirmPassword}
               >
                 {changingPassword ? <LoadingSpinner size="sm" /> : 'Update Password'}

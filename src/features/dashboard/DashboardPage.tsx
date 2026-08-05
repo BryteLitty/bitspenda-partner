@@ -5,9 +5,11 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { useAuthStore } from '@/stores/authStore';
 import * as authApi from '@/api/auth';
 import * as payoutsApi from '@/api/payouts';
+import * as walletApi from '@/api/wallet';
 import { getErrorMessage } from '@/api/client';
 import type { Payout, PayoutStats } from '@/types/payout';
-import { ArrowRight, Send, RefreshCw, AlertCircle, ChevronRight } from 'lucide-react';
+import type { WalletBalance, Invoice, Payment } from '@/types/wallet';
+import { ArrowRight, Send, RefreshCw, AlertCircle, ChevronRight, Zap, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { CreatePayoutSheet } from './CreatePayoutSheet';
 import { PayoutDetailModal } from './PayoutDetailModal';
@@ -23,6 +25,19 @@ import {
   ResponsiveContainer,
 } from 'recharts';
 
+// Unified transaction type
+type TransactionType = 'payout' | 'deposit' | 'wallet_payment';
+
+interface UnifiedTransaction {
+  id: string;
+  type: TransactionType;
+  amount: string;
+  status: string;
+  reference: string;
+  created_at: string;
+  original: Payout | Invoice | Payment;
+}
+
 const STATUS_STYLES: Record<string, string> = {
   completed: 'bg-green-50 text-green-700',
   processing: 'bg-blue-50 text-blue-700',
@@ -30,7 +45,29 @@ const STATUS_STYLES: Record<string, string> = {
   quote: 'bg-gray-100 text-gray-600',
   failed: 'bg-red-50 text-red-700',
   expired: 'bg-gray-100 text-gray-500',
+  credited: 'bg-green-50 text-green-700',
+  paid: 'bg-green-50 text-green-700',
+  pending: 'bg-amber-50 text-amber-700',
+  created: 'bg-gray-100 text-gray-600',
+  dispatching: 'bg-blue-50 text-blue-700',
 };
+
+const TYPE_STYLES: Record<TransactionType, { bg: string; icon: React.ReactNode; label: string }> = {
+  payout: { bg: 'bg-orange-100 text-orange-700', icon: <Send className="h-3 w-3" />, label: 'Payout' },
+  deposit: { bg: 'bg-green-100 text-green-700', icon: <ArrowDownLeft className="h-3 w-3" />, label: 'Deposit' },
+  wallet_payment: { bg: 'bg-blue-100 text-blue-700', icon: <ArrowUpRight className="h-3 w-3" />, label: 'Payment' },
+};
+
+const SATS_PER_BTC = 100_000_000;
+
+function satsToUsd(sats: number, btcRate: number): number {
+  return (sats / SATS_PER_BTC) * btcRate;
+}
+
+function formatUsd(amount: number): string {
+  if (amount < 0.01) return '< $0.01';
+  return `$${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 
 function formatDate(dateStr: string): string {
   const date = new Date(dateStr);
@@ -77,8 +114,11 @@ export function DashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [stats, setStats] = useState<PayoutStats | null>(null);
-  const [recentPayouts, setRecentPayouts] = useState<Payout[]>([]);
   const [allPayouts, setAllPayouts] = useState<Payout[]>([]);
+  const [walletBalance, setWalletBalance] = useState<WalletBalance | null>(null);
+  const [walletInvoices, setWalletInvoices] = useState<Invoice[]>([]);
+  const [walletPayments, setWalletPayments] = useState<Payment[]>([]);
+  const [btcRate, setBtcRate] = useState<number>(0);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedPayout, setSelectedPayout] = useState<Payout | null>(null);
 
@@ -88,8 +128,11 @@ export function DashboardPage() {
     try {
       const promises: Promise<unknown>[] = [
         payoutsApi.getPayoutStats(),
-        payoutsApi.listPayouts({ page: 1, per_page: 5 }),
-        payoutsApi.listPayouts({ page: 1, per_page: 100 }), // For charts
+        payoutsApi.listPayouts({ page: 1, per_page: 100 }), // For charts and recent
+        walletApi.getBalance().catch(() => null),
+        walletApi.getBTCRate().catch(() => ({ btc_usd: 0 })),
+        walletApi.listInvoices(20, 0).catch(() => ({ data: [], total: 0 })),
+        walletApi.listPayments(20, 0).catch(() => ({ data: [], total: 0 })),
       ];
 
       if (!admin) {
@@ -98,11 +141,14 @@ export function DashboardPage() {
 
       const results = await Promise.all(promises);
       setStats(results[0] as PayoutStats);
-      setRecentPayouts((results[1] as { data: Payout[] }).data);
-      setAllPayouts((results[2] as { data: Payout[] }).data);
+      setAllPayouts((results[1] as { data: Payout[] }).data);
+      setWalletBalance(results[2] as WalletBalance | null);
+      setBtcRate((results[3] as { btc_usd: number }).btc_usd);
+      setWalletInvoices((results[4] as { data: Invoice[] }).data || []);
+      setWalletPayments((results[5] as { data: Payment[] }).data || []);
 
-      if (!admin && results[3]) {
-        setAdmin(results[3] as NonNullable<typeof admin>);
+      if (!admin && results[6]) {
+        setAdmin(results[6] as NonNullable<typeof admin>);
       }
     } catch (err) {
       setError(getErrorMessage(err));
@@ -110,6 +156,39 @@ export function DashboardPage() {
       setLoading(false);
     }
   };
+
+  // Combine all transactions into unified format
+  const recentTransactions: UnifiedTransaction[] = [
+    ...allPayouts.map((p): UnifiedTransaction => ({
+      id: p.id,
+      type: 'payout',
+      amount: `$${p.usd_amount || p.amount}`,
+      status: p.status,
+      reference: p.tenant_reference || p.quote_id.slice(0, 8),
+      created_at: p.created_at,
+      original: p,
+    })),
+    ...walletInvoices.map((inv): UnifiedTransaction => ({
+      id: inv.id,
+      type: 'deposit',
+      amount: `${inv.amount_sats.toLocaleString()} sats`,
+      status: inv.status,
+      reference: inv.reference || inv.description.slice(0, 20),
+      created_at: inv.created_at,
+      original: inv,
+    })),
+    ...walletPayments.map((pay): UnifiedTransaction => ({
+      id: pay.id,
+      type: 'wallet_payment',
+      amount: `${pay.amount_sats?.toLocaleString() || 0} sats`,
+      status: pay.status,
+      reference: pay.reference,
+      created_at: pay.created_at,
+      original: pay,
+    })),
+  ]
+    .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+    .slice(0, 10);
 
   useEffect(() => {
     loadData();
@@ -151,44 +230,75 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* Stats */}
+      {/* Stats Grid - 5 boxes in a row */}
       {stats && (
-        <div className="grid gap-4 grid-cols-2 lg:grid-cols-6">
-          {/* Volume - Hero Card */}
-          <div className="col-span-2 lg:col-span-3 rounded-xl bg-gradient-to-br from-[#F7931A] to-[#974F23] p-6 text-white relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2" />
-            <div className="absolute bottom-0 left-0 w-24 h-24 bg-white/5 rounded-full translate-y-1/2 -translate-x-1/2" />
+        <div className="grid gap-4 grid-cols-2 lg:grid-cols-5">
+          {/* Wallet Balance - Box 1 */}
+          <Link to="/wallet" className="block group col-span-1">
+            <div className="h-full rounded-xl bg-gradient-to-br from-[#F7931A] to-[#E8820C] p-4 text-white relative overflow-hidden transition-all hover:shadow-lg">
+              <div className="absolute -top-4 -right-4 w-16 h-16 bg-white/10 rounded-full" />
+              <div className="relative h-full flex flex-col">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs text-white/80">Account Balance</p>
+                  {walletBalance?.status === 'active' ? (
+                    <span className="px-1.5 py-0.5 bg-white/20 rounded-full text-[9px]">Active</span>
+                  ) : walletBalance?.status === 'frozen' ? (
+                    <span className="px-1.5 py-0.5 bg-red-500/40 rounded-full text-[9px]">Frozen</span>
+                  ) : null}
+                </div>
+                <p className="text-4xl font-extrabold mt-auto tracking-tight">
+                  {walletBalance && btcRate > 0
+                    ? formatUsd(satsToUsd(walletBalance.available_sats, btcRate))
+                    : '$0.00'}
+                </p>
+                {walletBalance && (
+                  <p className="text-white/60 mt-1 flex items-center gap-1 text-xs">
+                    <Zap className="h-3 w-3" />
+                    <span className="font-mono">{walletBalance.available_sats.toLocaleString()}</span>
+                    <span className="text-white/40">sats</span>
+                  </p>
+                )}
+              </div>
+            </div>
+          </Link>
+
+          {/* Total Volume - Box 2 */}
+          <div className="col-span-1 rounded-xl bg-amber-100 p-4 relative overflow-hidden">
+            <div className="absolute -bottom-4 -right-4 w-16 h-16 bg-amber-200 rounded-full" />
             <div className="relative">
-              <p className="text-sm text-white/80">Total Volume</p>
-              <p className="text-4xl font-bold mt-2">${parseFloat(stats.total_volume_usd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
-              <p className="text-xs text-white/60 mt-2">Lifetime transaction volume</p>
+              <p className="text-xs text-amber-700/70">Total Volume</p>
+              <p className="text-3xl font-bold mt-2 text-amber-900">${parseFloat(stats.total_volume_usd).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+              <p className="text-[10px] text-amber-700/50 mt-1">Lifetime volume</p>
             </div>
           </div>
 
-          {/* Total Transactions */}
-          <div className="col-span-1 lg:col-span-1 rounded-xl bg-gray-900 p-4 text-white relative overflow-hidden">
+          {/* Total Transactions - Box 3 */}
+          <div className="col-span-1 rounded-xl bg-gray-900 p-4 text-white relative overflow-hidden">
             <div className="absolute -top-4 -right-4 w-16 h-16 bg-white/10 rounded-full" />
             <div className="relative">
               <p className="text-xs text-white/60">Transactions</p>
-              <p className="text-2xl font-bold mt-1">{stats.total_payouts}</p>
+              <p className="text-3xl font-bold mt-2">{stats.total_payouts + walletInvoices.length + walletPayments.length}</p>
+              <p className="text-[10px] text-white/40 mt-1">All types</p>
             </div>
           </div>
 
-          {/* Completed */}
-          <div className="col-span-1 lg:col-span-1 rounded-xl bg-green-50 p-4 relative overflow-hidden">
+          {/* Deposits - Box 4 */}
+          <div className="col-span-1 rounded-xl bg-green-50 p-4 relative overflow-hidden">
             <div className="absolute -bottom-4 -right-4 w-16 h-16 bg-green-100 rounded-full" />
             <div className="relative">
-              <p className="text-xs text-green-600/70">Completed</p>
-              <p className="text-2xl font-bold mt-1 text-green-600">{stats.completed_payouts}</p>
+              <p className="text-xs text-green-600/70">Deposits</p>
+              <p className="text-3xl font-bold mt-2 text-green-600">{walletInvoices.filter(i => i.status === 'credited' || i.status === 'paid').length}</p>
+              <p className="text-[10px] text-green-600/50 mt-1">Received</p>
             </div>
           </div>
 
-          {/* Failed */}
-          <div className="col-span-2 lg:col-span-1 rounded-xl bg-red-50 p-4 relative overflow-hidden">
-            <div className="absolute -top-4 -left-4 w-16 h-16 bg-red-100 rounded-full" />
+          {/* Payouts - Box 5 */}
+          <div className="col-span-1 rounded-xl bg-blue-50 p-4 relative overflow-hidden">
+            <div className="absolute -top-4 -left-4 w-16 h-16 bg-blue-100 rounded-full" />
             <div className="relative">
-              <p className="text-xs text-red-600/70">Failed</p>
-              <p className="text-2xl font-bold mt-1 text-red-600">{stats.failed_payouts}</p>
+              <p className="text-xs text-blue-600/70">Payouts</p>
+              <p className="text-3xl font-bold mt-2 text-blue-600">{stats.completed_payouts}</p>
+              <p className="text-[10px] text-blue-600/50 mt-1">Completed</p>
             </div>
           </div>
         </div>
@@ -260,7 +370,7 @@ export function DashboardPage() {
               <Button variant="ghost" size="icon" onClick={loadData} className="h-8 w-8">
                 <RefreshCw className="h-4 w-4" />
               </Button>
-              <Link to="/payouts">
+              <Link to="/transactions">
                 <Button variant="ghost" size="sm">
                   View All
                   <ArrowRight className="ml-1 h-4 w-4" />
@@ -269,34 +379,42 @@ export function DashboardPage() {
             </div>
           </div>
 
-          {recentPayouts.length === 0 ? (
+          {recentTransactions.length === 0 ? (
             <p className="text-sm text-muted-foreground text-center py-8">
-              No payouts yet
+              No transactions yet
             </p>
           ) : (
             <div className="space-y-3">
-              {recentPayouts.map((payout) => (
+              {recentTransactions.map((tx) => (
                 <button
-                  key={payout.id}
-                  onClick={() => setSelectedPayout(payout)}
+                  key={`${tx.type}-${tx.id}`}
+                  onClick={() => {
+                    if (tx.type === 'payout') {
+                      setSelectedPayout(tx.original as Payout);
+                    }
+                  }}
                   className="w-full flex items-center justify-between p-3 rounded-lg border hover:bg-gray-50 hover:border-gray-300 transition-colors text-left"
                 >
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-3">
+                    <div className={`p-2 rounded-lg ${TYPE_STYLES[tx.type].bg}`}>
+                      {TYPE_STYLES[tx.type].icon}
+                    </div>
                     <div>
-                      <p className="text-sm font-medium">
-                        {payout.tenant_reference || payout.quote_id.slice(0, 8)}
-                      </p>
-                      <p className="text-xs text-muted-foreground">
-                        ${payout.usd_amount || payout.amount}
-                      </p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-medium">{tx.reference}</p>
+                        <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${TYPE_STYLES[tx.type].bg}`}>
+                          {TYPE_STYLES[tx.type].label}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground">{tx.amount}</p>
                     </div>
                   </div>
                   <div className="flex items-center gap-3">
-                    <span className={`text-xs font-medium px-2 py-1 rounded ${STATUS_STYLES[payout.status] || 'bg-gray-100 text-gray-600'}`}>
-                      {payout.status}
+                    <span className={`text-xs font-medium px-2 py-1 rounded ${STATUS_STYLES[tx.status] || 'bg-gray-100 text-gray-600'}`}>
+                      {tx.status}
                     </span>
                     <span className="text-xs text-muted-foreground">
-                      {formatDate(payout.created_at)}
+                      {formatDate(tx.created_at)}
                     </span>
                     <ChevronRight className="h-4 w-4 text-muted-foreground" />
                   </div>

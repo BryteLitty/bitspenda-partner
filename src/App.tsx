@@ -13,6 +13,7 @@ import { SecurityPage } from '@/features/security/SecurityPage';
 import { SessionsPage } from '@/features/sessions/SessionsPage';
 import { APIKeysPage } from '@/features/api-keys/APIKeysPage';
 import { PayoutsPage } from '@/features/payouts/PayoutsPage';
+import { WalletPage } from '@/features/wallet/WalletPage';
 import { WebhookSettingsPage } from '@/features/settings/WebhookSettingsPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
@@ -82,6 +83,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <PayoutsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/wallet"
+          element={
+            <ProtectedRoute>
+              <WalletPage />
             </ProtectedRoute>
           }
         />

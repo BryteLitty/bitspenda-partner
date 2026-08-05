@@ -16,8 +16,9 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import * as apiKeysApi from '@/api/api-keys';
+import * as authApi from '@/api/auth';
 import { getErrorMessage } from '@/api/client';
-import type { APIKey, CreateAPIKeyResponse, MFAStatusResponse } from '@/types/api-key';
+import type { APIKey, CreateAPIKeyResponse } from '@/types/api-key';
 import { Plus, Trash2, Copy, Check, AlertCircle, Eye, EyeOff, Fingerprint, Smartphone } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 
@@ -25,7 +26,9 @@ export function APIKeysPage() {
   const [keys, setKeys] = useState<APIKey[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [mfaStatus, setMfaStatus] = useState<MFAStatusResponse | null>(null);
+  const [mfaEnabled, setMfaEnabled] = useState(false);
+  const [totpEnabled, setTotpEnabled] = useState(false);
+  const [passkeyEnabled, setPasskeyEnabled] = useState(false);
 
   const [showCreate, setShowCreate] = useState(false);
   const [createStep, setCreateStep] = useState<'name' | 'method' | 'verify'>('name');
@@ -45,12 +48,15 @@ export function APIKeysPage() {
 
   const loadData = useCallback(async () => {
     try {
-      const [keysData, status] = await Promise.all([
+      const [keysData, apiKeysMfaStatus, authMfaStatus] = await Promise.all([
         apiKeysApi.listAPIKeys(true),
         apiKeysApi.checkMFAStatus(),
+        authApi.getMFAStatus(),
       ]);
       setKeys(keysData);
-      setMfaStatus(status);
+      setMfaEnabled(apiKeysMfaStatus.mfa_enabled);
+      setTotpEnabled(authMfaStatus.totp_enabled);
+      setPasskeyEnabled(authMfaStatus.passkey_enabled);
       setError('');
     } catch (err) {
       setError(getErrorMessage(err));
@@ -132,10 +138,9 @@ export function APIKeysPage() {
 
   const proceedToVerify = () => {
     setCreateError('');
-    const hasBothMethods = mfaStatus?.totp_enabled && mfaStatus?.passkey_enabled;
-    if (hasBothMethods) {
+    if (totpEnabled && passkeyEnabled) {
       setCreateStep('method');
-    } else if (mfaStatus?.passkey_enabled) {
+    } else if (passkeyEnabled) {
       setVerifyMethod('passkey');
       setCreateStep('verify');
     } else {
@@ -193,7 +198,7 @@ export function APIKeysPage() {
           <h1 className="text-2xl font-semibold">API Keys</h1>
           <p className="text-sm text-muted-foreground">Manage API access</p>
         </div>
-        {mfaStatus?.mfa_enabled && !showCreate && !newKey && (
+        {mfaEnabled && !showCreate && !newKey && (
           <Button onClick={() => setShowCreate(true)} size="sm">
             <Plus className="mr-1 h-4 w-4" />
             New Key
@@ -209,7 +214,7 @@ export function APIKeysPage() {
       )}
 
       {/* MFA Required */}
-      {mfaStatus && !mfaStatus.mfa_enabled && (
+      {!loading && !mfaEnabled && (
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
           <p className="text-sm font-medium text-amber-800">MFA required</p>
           <p className="text-sm text-amber-700 mt-1">Enable two-factor authentication or a passkey to create API keys.</p>

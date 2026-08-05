@@ -16,7 +16,7 @@ export async function checkMFAStatus(): Promise<MFAStatusResponse> {
 export async function passkeyChallenge(): Promise<{
   options: PublicKeyCredentialRequestOptions;
 }> {
-  const response = await apiClient.post<{ options: unknown }>('/tenant/api-keys/passkey/challenge');
+  const response = await apiClient.get<{ options: unknown }>('/tenant/api-keys/passkey-challenge');
   const rawOptions = response.data.options as Record<string, unknown>;
   let serverOptions: Record<string, unknown>;
 

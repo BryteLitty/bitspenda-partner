@@ -113,8 +113,8 @@ export function LoginPage() {
           backgroundSize: 'cover',
         }}
       >
-        {/* Dark orange overlay */}
-        <div className="absolute inset-0 bg-[#7A3D12]/85" />
+        {/* Dark overlay */}
+        <div className="absolute inset-0 bg-black/75" />
 
         {/* Content */}
         <div className="relative z-10 flex flex-col justify-between h-full p-12 text-white">

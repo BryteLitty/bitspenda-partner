@@ -15,6 +15,7 @@ import {
   Key,
   CreditCard,
   Webhook,
+  Wallet,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -45,6 +46,7 @@ export function Layout({ children }: LayoutProps) {
 
   const navigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+    { name: 'Wallet', href: '/wallet', icon: Wallet },
     { name: 'Transactions', href: '/payouts', icon: CreditCard },
     { name: 'API Keys', href: '/api-keys', icon: Key },
     { name: 'Webhooks', href: '/settings/webhook', icon: Webhook },
@@ -111,9 +113,9 @@ export function Layout({ children }: LayoutProps) {
       </aside>
 
       {/* Main content */}
-      <div className="ml-64 flex-1 flex flex-col min-h-screen">
-        {/* Sticky Header */}
-        <header className="sticky top-0 z-40 h-16 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+      <div className="ml-64 flex-1 flex flex-col h-screen overflow-hidden">
+        {/* Fixed Header */}
+        <header className="shrink-0 h-16 border-b bg-background">
           <div className="flex h-full items-center justify-between px-6">
             <div className="font-medium">
               {tenant?.name || 'Loading...'}
@@ -124,8 +126,8 @@ export function Layout({ children }: LayoutProps) {
           </div>
         </header>
 
-        {/* Page Content */}
-        <main className="flex-1 p-6">{children}</main>
+        {/* Scrollable Page Content */}
+        <main className="flex-1 overflow-y-auto p-6">{children}</main>
       </div>
     </div>
   );
