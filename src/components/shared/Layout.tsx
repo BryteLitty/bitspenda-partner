@@ -16,6 +16,9 @@ import {
   CreditCard,
   Webhook,
   Wallet,
+  ShoppingCart,
+  Link2,
+  Settings,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -47,6 +50,9 @@ export function Layout({ children }: LayoutProps) {
   const navigation = [
     { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
     { name: 'Wallet', href: '/wallet', icon: Wallet },
+    { name: 'Payments', href: '/checkout/sessions', icon: ShoppingCart },
+    { name: 'Payment Links', href: '/checkout/links', icon: Link2 },
+    { name: 'Checkout Settings', href: '/checkout/settings', icon: Settings },
     { name: 'Transactions', href: '/payouts', icon: CreditCard },
     { name: 'API Keys', href: '/api-keys', icon: Key },
     { name: 'Webhooks', href: '/settings/webhook', icon: Webhook },

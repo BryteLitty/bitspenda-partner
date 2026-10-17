@@ -15,6 +15,9 @@ import { APIKeysPage } from '@/features/api-keys/APIKeysPage';
 import { PayoutsPage } from '@/features/payouts/PayoutsPage';
 import { WalletPage } from '@/features/wallet/WalletPage';
 import { WebhookSettingsPage } from '@/features/settings/WebhookSettingsPage';
+import { CheckoutSettingsPage } from '@/features/checkout/CheckoutSettingsPage';
+import { PaymentLinksPage } from '@/features/checkout/PaymentLinksPage';
+import { CheckoutSessionsPage } from '@/features/checkout/CheckoutSessionsPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuthStore();
@@ -37,11 +40,20 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
-  const { initialize } = useAuthStore();
+  const { initialize, isInitialized } = useAuthStore();
 
   useEffect(() => {
     initialize();
   }, [initialize]);
+
+  // Wait for auth initialization before rendering routes
+  if (!isInitialized) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#F7931A]"></div>
+      </div>
+    );
+  }
 
   return (
     <BrowserRouter>
@@ -139,6 +151,30 @@ export default function App() {
           element={
             <ProtectedRoute>
               <WebhookSettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/checkout/settings"
+          element={
+            <ProtectedRoute>
+              <CheckoutSettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/checkout/links"
+          element={
+            <ProtectedRoute>
+              <PaymentLinksPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/checkout/sessions"
+          element={
+            <ProtectedRoute>
+              <CheckoutSessionsPage />
             </ProtectedRoute>
           }
         />

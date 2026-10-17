@@ -3,6 +3,7 @@ import type { TenantAdmin } from '@/types/auth';
 
 interface AuthState {
   isAuthenticated: boolean;
+  isInitialized: boolean;
   admin: TenantAdmin | null;
   accessToken: string | null;
   refreshToken: string | null;
@@ -15,6 +16,7 @@ interface AuthState {
 
 export const useAuthStore = create<AuthState>((set) => ({
   isAuthenticated: false,
+  isInitialized: false,
   admin: null,
   accessToken: null,
   refreshToken: null,
@@ -37,7 +39,9 @@ export const useAuthStore = create<AuthState>((set) => ({
     const accessToken = localStorage.getItem('tenant_access_token');
     const refreshToken = localStorage.getItem('tenant_refresh_token');
     if (accessToken && refreshToken) {
-      set({ accessToken, refreshToken, isAuthenticated: true });
+      set({ accessToken, refreshToken, isAuthenticated: true, isInitialized: true });
+    } else {
+      set({ isInitialized: true });
     }
   },
 }));
