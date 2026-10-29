@@ -2,6 +2,31 @@ import axios from 'axios';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 
+// Safe localStorage helpers (handle private browsing, quota exceeded, etc.)
+function safeGetItem(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSetItem(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage may be full or unavailable in private browsing
+  }
+}
+
+function safeRemoveItem(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore errors
+  }
+}
+
 export const apiClient = axios.create({
   baseURL: API_URL,
   headers: {
@@ -11,7 +36,7 @@ export const apiClient = axios.create({
 
 // Request interceptor to add auth token
 apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('tenant_access_token');
+  const token = safeGetItem('tenant_access_token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
@@ -27,7 +52,7 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401 && !originalRequest._retry) {
       originalRequest._retry = true;
 
-      const refreshToken = localStorage.getItem('tenant_refresh_token');
+      const refreshToken = safeGetItem('tenant_refresh_token');
       if (refreshToken) {
         try {
           const response = await axios.post(`${API_URL}/tenant/auth/refresh`, {
@@ -35,15 +60,15 @@ apiClient.interceptors.response.use(
           });
           const { access_token, refresh_token } = response.data;
 
-          localStorage.setItem('tenant_access_token', access_token);
-          localStorage.setItem('tenant_refresh_token', refresh_token);
+          safeSetItem('tenant_access_token', access_token);
+          safeSetItem('tenant_refresh_token', refresh_token);
 
           originalRequest.headers.Authorization = `Bearer ${access_token}`;
           return apiClient(originalRequest);
         } catch {
           // Refresh failed, clear tokens
-          localStorage.removeItem('tenant_access_token');
-          localStorage.removeItem('tenant_refresh_token');
+          safeRemoveItem('tenant_access_token');
+          safeRemoveItem('tenant_refresh_token');
           window.location.href = '/login';
         }
       }

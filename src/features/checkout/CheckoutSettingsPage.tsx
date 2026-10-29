@@ -24,6 +24,13 @@ import { cn } from '@/lib/utils';
 
 const DOMAIN = 'bitspenda.com';
 
+// Sanitize HTML to prevent XSS
+function escapeHtml(text: string): string {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+
 // Printable Sticker Component
 function PrintableSticker({
   lightningAddress,
@@ -47,11 +54,14 @@ function PrintableSticker({
       return;
     }
 
+    // Sanitize user input to prevent XSS
+    const safeBusinessName = escapeHtml(businessName);
+
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
         <head>
-          <title>Payment Sticker - ${businessName}</title>
+          <title>Payment Sticker - ${safeBusinessName}</title>
           <style>
             * { margin: 0; padding: 0; box-sizing: border-box; }
             @page { size: 3in 4.5in; margin: 0; }
@@ -741,12 +751,16 @@ export function CheckoutSettingsPage() {
     setVerifyAction(null);
   };
 
-  const copyAddress = () => {
+  const copyAddress = async () => {
     if (lightningAddress) {
-      navigator.clipboard.writeText(`${lightningAddress}@${DOMAIN}`);
-      setCopied(true);
-      toast.success('Copied');
-      setTimeout(() => setCopied(false), 2000);
+      try {
+        await navigator.clipboard.writeText(`${lightningAddress}@${DOMAIN}`);
+        setCopied(true);
+        toast.success('Copied');
+        setTimeout(() => setCopied(false), 2000);
+      } catch {
+        toast.error('Failed to copy');
+      }
     }
   };
 

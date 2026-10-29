@@ -1,6 +1,31 @@
 import { create } from 'zustand';
 import type { TenantAdmin } from '@/types/auth';
 
+// Safe localStorage helpers (handle private browsing, quota exceeded, etc.)
+function safeGetItem(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSetItem(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage may be full or unavailable in private browsing
+  }
+}
+
+function safeRemoveItem(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore errors
+  }
+}
+
 interface AuthState {
   isAuthenticated: boolean;
   isInitialized: boolean;
@@ -22,22 +47,22 @@ export const useAuthStore = create<AuthState>((set) => ({
   refreshToken: null,
 
   setTokens: (accessToken, refreshToken) => {
-    localStorage.setItem('tenant_access_token', accessToken);
-    localStorage.setItem('tenant_refresh_token', refreshToken);
+    safeSetItem('tenant_access_token', accessToken);
+    safeSetItem('tenant_refresh_token', refreshToken);
     set({ accessToken, refreshToken, isAuthenticated: true });
   },
 
   setAdmin: (admin) => set({ admin }),
 
   logout: () => {
-    localStorage.removeItem('tenant_access_token');
-    localStorage.removeItem('tenant_refresh_token');
+    safeRemoveItem('tenant_access_token');
+    safeRemoveItem('tenant_refresh_token');
     set({ isAuthenticated: false, admin: null, accessToken: null, refreshToken: null });
   },
 
   initialize: () => {
-    const accessToken = localStorage.getItem('tenant_access_token');
-    const refreshToken = localStorage.getItem('tenant_refresh_token');
+    const accessToken = safeGetItem('tenant_access_token');
+    const refreshToken = safeGetItem('tenant_refresh_token');
     if (accessToken && refreshToken) {
       set({ accessToken, refreshToken, isAuthenticated: true, isInitialized: true });
     } else {

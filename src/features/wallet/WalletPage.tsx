@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { Button } from '@/components/ui/button';
@@ -83,19 +83,29 @@ function getPaymentStatusBadge(status: string): string {
 // Copy button component
 function CopyButton({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
+  const [error, setError] = useState(false);
 
-  const copy = () => {
-    navigator.clipboard.writeText(value);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      setError(false);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setError(true);
+      setTimeout(() => setError(false), 1500);
+    }
   };
 
   return (
     <button
       onClick={copy}
       className="p-1 hover:bg-muted rounded transition-colors"
+      title={error ? 'Failed to copy' : copied ? 'Copied!' : 'Copy to clipboard'}
     >
-      {copied ? (
+      {error ? (
+        <AlertCircle className="h-4 w-4 text-red-500" />
+      ) : copied ? (
         <Check className="h-4 w-4 text-green-600" />
       ) : (
         <Copy className="h-4 w-4 text-muted-foreground" />
@@ -507,25 +517,25 @@ export function WalletPage() {
   const [showPayInvoice, setShowPayInvoice] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
 
-  const loadBalance = async () => {
+  const loadBalance = useCallback(async () => {
     try {
       const bal = await walletApi.getBalance();
       setBalance(bal);
     } catch (err) {
       setError(getErrorMessage(err));
     }
-  };
+  }, []);
 
-  const loadBtcRate = async () => {
+  const loadBtcRate = useCallback(async () => {
     try {
       const rate = await walletApi.getBTCRate();
       setBtcRate(rate.btc_usd);
     } catch {
       // Non-blocking - rate display will show '---'
     }
-  };
+  }, []);
 
-  const loadInvoices = async () => {
+  const loadInvoices = useCallback(async () => {
     try {
       const res = await walletApi.listInvoices(invoicePagination.limit, invoicePagination.offset);
       setInvoices(res.data);
@@ -533,9 +543,9 @@ export function WalletPage() {
     } catch (err) {
       setError(getErrorMessage(err));
     }
-  };
+  }, [invoicePagination.limit, invoicePagination.offset]);
 
-  const loadPayments = async () => {
+  const loadPayments = useCallback(async () => {
     try {
       const res = await walletApi.listPayments(paymentPagination.limit, paymentPagination.offset);
       setPayments(res.data);
@@ -543,26 +553,26 @@ export function WalletPage() {
     } catch (err) {
       setError(getErrorMessage(err));
     }
-  };
+  }, [paymentPagination.limit, paymentPagination.offset]);
 
-  const loadAll = async () => {
+  const loadAll = useCallback(async () => {
     setLoading(true);
     setError('');
     await Promise.all([loadBalance(), loadBtcRate(), loadInvoices(), loadPayments()]);
     setLoading(false);
-  };
+  }, [loadBalance, loadBtcRate, loadInvoices, loadPayments]);
 
   useEffect(() => {
     loadAll();
-  }, []);
+  }, [loadAll]);
 
   useEffect(() => {
     loadInvoices();
-  }, [invoicePagination.offset]);
+  }, [loadInvoices]);
 
   useEffect(() => {
     loadPayments();
-  }, [paymentPagination.offset]);
+  }, [loadPayments]);
 
   const invoicePages = Math.ceil(invoicePagination.total / invoicePagination.limit);
   const invoicePage = Math.floor(invoicePagination.offset / invoicePagination.limit) + 1;
