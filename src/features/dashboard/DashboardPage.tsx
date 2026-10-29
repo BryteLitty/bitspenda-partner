@@ -6,10 +6,12 @@ import { useAuthStore } from '@/stores/authStore';
 import * as authApi from '@/api/auth';
 import * as payoutsApi from '@/api/payouts';
 import * as walletApi from '@/api/wallet';
+import * as kybApi from '@/api/kyb';
 import { getErrorMessage } from '@/api/client';
 import type { Payout, PayoutStats } from '@/types/payout';
 import type { WalletBalance, Invoice, Payment } from '@/types/wallet';
-import { ArrowRight, Send, RefreshCw, AlertCircle, ChevronRight, Zap, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
+import type { KYBStatus } from '@/types/kyb';
+import { ArrowRight, Send, RefreshCw, AlertCircle, ChevronRight, Zap, ArrowDownLeft, ArrowUpRight, BadgeCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { CreatePayoutSheet } from './CreatePayoutSheet';
 import { PayoutDetailModal } from './PayoutDetailModal';
@@ -119,6 +121,7 @@ export function DashboardPage() {
   const [walletInvoices, setWalletInvoices] = useState<Invoice[]>([]);
   const [walletPayments, setWalletPayments] = useState<Payment[]>([]);
   const [btcRate, setBtcRate] = useState<number>(0);
+  const [kybStatus, setKybStatus] = useState<KYBStatus | null>(null);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [selectedPayout, setSelectedPayout] = useState<Payout | null>(null);
 
@@ -133,6 +136,7 @@ export function DashboardPage() {
         walletApi.getBTCRate().catch(() => ({ btc_usd: 0 })),
         walletApi.listInvoices(20, 0).catch(() => ({ data: [], total: 0 })),
         walletApi.listPayments(20, 0).catch(() => ({ data: [], total: 0 })),
+        kybApi.getKYBStatus().catch(() => null),
       ];
 
       if (!admin) {
@@ -146,9 +150,12 @@ export function DashboardPage() {
       setBtcRate((results[3] as { btc_usd: number }).btc_usd);
       setWalletInvoices((results[4] as { data: Invoice[] }).data || []);
       setWalletPayments((results[5] as { data: Payment[] }).data || []);
+      if (results[6]) {
+        setKybStatus((results[6] as { status: KYBStatus }).status);
+      }
 
-      if (!admin && results[6]) {
-        setAdmin(results[6] as NonNullable<typeof admin>);
+      if (!admin && results[7]) {
+        setAdmin(results[7] as NonNullable<typeof admin>);
       }
     } catch (err) {
       setError(getErrorMessage(err));
@@ -228,6 +235,34 @@ export function DashboardPage() {
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
         </div>
+      )}
+
+      {/* KYB Status Banner */}
+      {kybStatus && kybStatus !== 'approved' && (
+        <Link to="/kyb">
+          <div className={`flex items-center gap-3 rounded-lg border p-4 transition-colors hover:opacity-90 ${
+            kybStatus === 'rejected'
+              ? 'border-red-200 bg-red-50 text-red-700'
+              : kybStatus === 'submitted'
+                ? 'border-blue-200 bg-blue-50 text-blue-700'
+                : 'border-amber-200 bg-amber-50 text-amber-700'
+          }`}>
+            <BadgeCheck className="h-5 w-5 shrink-0" />
+            <div className="flex-1">
+              <p className="font-medium">
+                {kybStatus === 'rejected' && 'KYB Verification Rejected'}
+                {kybStatus === 'submitted' && 'KYB Verification In Progress'}
+                {kybStatus === 'pending' && 'KYB Verification Required'}
+              </p>
+              <p className="text-sm opacity-80">
+                {kybStatus === 'rejected' && 'Please review the rejection reason and resubmit your documents.'}
+                {kybStatus === 'submitted' && 'Your documents are being reviewed. This usually takes 1-2 business days.'}
+                {kybStatus === 'pending' && 'Complete your business verification to enable transactions.'}
+              </p>
+            </div>
+            <ChevronRight className="h-5 w-5 shrink-0" />
+          </div>
+        </Link>
       )}
 
       {/* Stats Grid - 5 boxes in a row */}

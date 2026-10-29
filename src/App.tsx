@@ -7,7 +7,7 @@ import { AcceptInvitePage } from '@/features/auth/AcceptInvitePage';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
-import { ProfilePage } from '@/features/profile/ProfilePage';
+import { AccountPage } from '@/features/account/AccountPage';
 import { AuditLogsPage } from '@/features/audit/AuditLogsPage';
 import { SecurityPage } from '@/features/security/SecurityPage';
 import { SessionsPage } from '@/features/sessions/SessionsPage';
@@ -18,6 +18,7 @@ import { WebhookSettingsPage } from '@/features/settings/WebhookSettingsPage';
 import { CheckoutSettingsPage } from '@/features/checkout/CheckoutSettingsPage';
 import { PaymentLinksPage } from '@/features/checkout/PaymentLinksPage';
 import { CheckoutSessionsPage } from '@/features/checkout/CheckoutSessionsPage';
+import { KYBPage } from '@/features/kyb/KYBPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuthStore();
@@ -107,10 +108,10 @@ export default function App() {
           }
         />
         <Route
-          path="/profile"
+          path="/account"
           element={
             <ProtectedRoute>
-              <ProfilePage />
+              <AccountPage />
             </ProtectedRoute>
           }
         />
@@ -175,6 +176,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <CheckoutSessionsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/kyb"
+          element={
+            <ProtectedRoute>
+              <KYBPage />
             </ProtectedRoute>
           }
         />
