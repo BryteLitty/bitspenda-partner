@@ -186,6 +186,17 @@ async function forcedColourState(page: Page) {
   };
 }
 
+for (const theme of ['light', 'dark'] as const) {
+  test(`${theme}: the backdrop grain is ${theme === 'dark' ? 'not rendered' : 'rendered'}`, async ({ page }) => {
+    await useTheme(page, theme);
+    await page.goto('/dashboard');
+    await expect(page.getByRole('heading', { name: 'Dashboard', exact: true }).first()).toBeVisible();
+    const grain = page.locator('.liquid-backdrop .grain').first();
+    await expect(grain).toHaveCount(1);
+    expect(await grain.evaluate((el) => getComputedStyle(el).display)).toBe(theme === 'dark' ? 'none' : 'block');
+  });
+}
+
 test('without forced colours the glass is frosted over a visible backdrop (so the check below can fail)', async ({ page }) => {
   await page.goto('/dashboard');
   const s = await forcedColourState(page);

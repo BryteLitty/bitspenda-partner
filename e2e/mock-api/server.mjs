@@ -57,17 +57,18 @@ function readBody(req) {
   });
 }
 
-function route(method, path, url, body) {
+function route(method, path, url, body, authorization) {
   const f = fixtures;
   const key = `${method} ${path}`;
   const statics = {
     'POST /tenant/auth/login': () => {
       if (body?.email === f.credentials.email && body?.password === f.credentials.password) return [200, f.tokens];
+      if (body?.email === f.secondCredentials.email && body?.password === f.secondCredentials.password) return [200, f.secondTokens];
       return [401, { error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' } }];
     },
-    'POST /tenant/auth/refresh': () => [200, f.tokens],
+    'POST /tenant/auth/refresh': () => [200, body?.refresh_token === f.secondTokens.refresh_token ? f.secondTokens : f.tokens],
     'POST /tenant/auth/logout': () => [204],
-    'GET /tenant/profile': () => [200, f.admin],
+    'GET /tenant/profile': () => [200, authorization === `Bearer ${f.secondTokens.access_token}` ? f.secondAdmin : f.admin],
     'GET /tenant/status': () => [200, f.tenantStatus],
     'GET /tenant/company': () => [200, f.company],
     'PUT /tenant/company': () => { Object.assign(f.company, body || {}); if (body?.country) state.country = body.country; return [200, f.company]; },
@@ -163,7 +164,7 @@ const server = http.createServer(async (req, res) => {
   if (state.scenario === 'error' && !isAuth) {
     return setTimeout(() => send(res, 500, { error: { code: 'INTERNAL', message: 'Mock server error' } }), DELAY);
   }
-  const [code, payload] = route(req.method, url.pathname, url, body);
+  const [code, payload] = route(req.method, url.pathname, url, body, req.headers.authorization);
   setTimeout(() => send(res, code, payload), DELAY);
 });
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { RefreshCw, AlertTriangle, ArrowDownLeft, ArrowUpRight, Zap, QrCode, CheckCircle2, Clock, Snowflake, Inbox } from 'lucide-react';
+import { RefreshCw, AlertTriangle, ArrowDownLeft, ArrowUpRight, Zap, QrCode, CheckCircle2, Clock, Snowflake, Inbox, Download } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +23,9 @@ import { getErrorMessage } from '@/api/client';
 import type { Invoice, Payment } from '@/types/wallet';
 import { formatSats, formatUsd, formatDateTime, satsToUsd, formatNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { csvFilename, toCsv } from '@/lib/csv';
+import { DEPOSIT_COLUMNS, PAYMENT_COLUMNS } from '@/lib/transaction-csv';
+import { downloadText } from '@/lib/download';
 
 const PAGE_SIZE = 10;
 
@@ -308,6 +311,17 @@ export function WalletPage() {
   const frozen = balance?.status === 'frozen';
   const refreshing = summary.refreshing || invoices.refreshing || payments.refreshing;
 
+  // Exports the current tab's loaded rows (one server page).
+  const current = tab === 'payments' ? payments : invoices;
+  const loadedRows = current.data?.data.length ?? 0;
+  // While a page change is in flight (or failed), data still holds the previous page.
+  const exportReady = !current.loading && !current.refreshing && !current.error && loadedRows > 0;
+  const exportPartial = exportReady && !!current.data && current.data.total > loadedRows;
+  const exportCsv = () => {
+    if (tab === 'payments') downloadText(csvFilename('payments'), toCsv(payments.data?.data ?? [], PAYMENT_COLUMNS));
+    else downloadText(csvFilename('deposits'), toCsv(invoices.data?.data ?? [], DEPOSIT_COLUMNS));
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -370,11 +384,28 @@ export function WalletPage() {
 
       <Card className="overflow-hidden">
         <Tabs value={tab} onValueChange={setTab}>
-          <div className="border-b px-5 pt-3">
-            <TabsList>
+          <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b px-5 pt-3">
+            <TabsList className="mr-auto">
               <TabsTrigger value="deposits">Deposits{invoices.data ? ` (${formatNumber(invoices.data.total)})` : ''}</TabsTrigger>
               <TabsTrigger value="payments">Payments{payments.data ? ` (${formatNumber(payments.data.total)})` : ''}</TabsTrigger>
             </TabsList>
+            <div className="flex items-center gap-3 pb-2">
+              {exportPartial && (
+                <p id="wallet-export-hint" className="text-xs text-muted-foreground">
+                  Export covers the {formatNumber(loadedRows)} {loadedRows === 1 ? 'row' : 'rows'} on this page
+                </p>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={exportCsv}
+                disabled={!exportReady}
+                aria-describedby={exportPartial ? 'wallet-export-hint' : undefined}
+              >
+                <Download aria-hidden="true" className="h-4 w-4" />
+                Export CSV
+              </Button>
+            </div>
           </div>
 
           <TabsContent value="deposits" className="m-0">

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { RefreshCw, Send, ArrowDownLeft, ArrowUpRight, Search, ArrowLeftRight, Info } from 'lucide-react';
+import { RefreshCw, Send, ArrowDownLeft, ArrowUpRight, Search, ArrowLeftRight, Info, Download } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +20,9 @@ import type { Invoice, Payment } from '@/types/wallet';
 import { formatUsd, formatSats, formatCurrency, formatDateTime, formatNumber, satsToUsd } from '@/lib/format';
 import { statusLabel } from '@/lib/status';
 import { cn } from '@/lib/utils';
+import { csvFilename, toCsv } from '@/lib/csv';
+import { TRANSACTION_COLUMNS, type TransactionRow } from '@/lib/transaction-csv';
+import { downloadText } from '@/lib/download';
 
 const LOAD_LIMIT = 100;
 const PAGE_SIZE = 20;
@@ -44,6 +47,8 @@ const TYPE_META: Record<TxType, { label: string; icon: React.ReactNode }> = {
   wallet_payment: { label: 'Wallet payment', icon: <ArrowUpRight className="h-3.5 w-3.5" /> },
 };
 
+const TYPE_PLURAL: Record<TxType, string> = { payout: 'payouts', deposit: 'deposits', wallet_payment: 'wallet payments' };
+
 async function loadTransactions() {
   const [payouts, stats, invoices, payments, rate] = await Promise.all([
     payoutsApi.listPayouts({ page: 1, per_page: LOAD_LIMIT }),
@@ -60,6 +65,8 @@ async function loadTransactions() {
     invoiceTotal: invoices?.total ?? 0,
     payments: payments?.data ?? [],
     paymentTotal: payments?.total ?? 0,
+    // These lists are optional for the page, but an export without them would look complete.
+    failed: { payout: false, deposit: invoices === null, wallet_payment: payments === null } satisfies Record<TxType, boolean>,
     btcUsd: rate?.btc_usd && rate.btc_usd > 0 ? rate.btc_usd : null,
   };
 }
@@ -114,6 +121,29 @@ export function PayoutsPage() {
   const rows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const truncated = data && (data.payoutTotal > data.payouts.length || data.invoiceTotal > data.invoices.length || data.paymentTotal > data.payments.length);
   const filtersActive = !!(typeFilter || statusFilter || query);
+  // The export hint only applies when a type the current filter includes is cut off.
+  const truncatedByType: Record<TxType, boolean> | null = data
+    ? {
+        payout: data.payoutTotal > data.payouts.length,
+        deposit: data.invoiceTotal > data.invoices.length,
+        wallet_payment: data.paymentTotal > data.payments.length,
+      }
+    : null;
+  const exportTruncated = !!truncatedByType && (typeFilter ? truncatedByType[typeFilter] : Object.values(truncatedByType).some(Boolean));
+  // A list that failed to load would be silently missing from the file: no export then.
+  const exportMissing = data ? (Object.keys(TYPE_META) as TxType[]).filter((t) => data.failed[t] && (!typeFilter || typeFilter === t)) : [];
+  const exportHint =
+    exportMissing.length > 0
+      ? `Export unavailable: ${exportMissing.map((t) => TYPE_PLURAL[t]).join(' and ')} couldn't be loaded. Refresh to try again.`
+      : exportTruncated && filtered.length > 0
+        ? `Export covers the ${formatNumber(filtered.length)} loaded ${filtered.length === 1 ? 'transaction' : 'transactions'}`
+        : null;
+
+  // Exports every row matching the current filters (all pages), from the loaded data.
+  const exportCsv = () => {
+    const exportRows = filtered.map((t) => ({ type: t.type, original: t.original }) as TransactionRow);
+    downloadText(csvFilename('transactions'), toCsv(exportRows, TRANSACTION_COLUMNS));
+  };
 
   const setFilter = <T,>(setter: (v: T) => void) => (v: T) => {
     setter(v);
@@ -182,6 +212,22 @@ export function PayoutsPage() {
                     <option key={s} value={s}>{statusLabel(s)}</option>
                   ))}
                 </select>
+              </div>
+              <div className="flex items-center gap-3">
+                <Button
+                  variant="outline"
+                  onClick={exportCsv}
+                  disabled={loading || filtered.length === 0 || exportMissing.length > 0}
+                  aria-describedby={exportHint ? 'transactions-export-hint' : undefined}
+                >
+                  <Download aria-hidden="true" className="h-4 w-4" />
+                  Export CSV
+                </Button>
+                {exportHint && (
+                  <p id="transactions-export-hint" className="text-xs text-muted-foreground lg:max-w-[11rem]">
+                    {exportHint}
+                  </p>
+                )}
               </div>
             </div>
 

@@ -390,3 +390,8 @@ test('the app shell renders the still backdrop and only AuthShell renders the dr
   }
   assert.ok(uses.some((u) => u.path.endsWith('components/brand/AuthShell.tsx') && /variant="drift"/.test(u.props)), 'AuthShell keeps the drift');
 });
+
+test('dark mode removes the grain layer (display: none, so it is not painted at all)', () => {
+  const rules = rulesFor('.dark .liquid-backdrop .grain', outsideMedia);
+  assert.ok(rules.some((r) => /display:\s*none/.test(r.body)), '.dark .liquid-backdrop .grain { display: none }');
+});

@@ -261,10 +261,10 @@
     --tooltip-muted: #475569;
     --tooltip-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.5);
     --backdrop-base: #000000;
-    --blob-1: #2E2E31;
-    --blob-2: #202022;
-    --blob-3: #38383B;
-    --blob-4: #1B1B1C;
+    --blob-1: #0A0A0A;
+    --blob-2: #060606;
+    --blob-3: #0C0C0C;
+    --blob-4: #040404;
     --elevation-card: 0 0 0 1px rgb(255 255 255 / 0.02);
     --elevation-overlay: 0 10px 30px rgb(0 0 0 / 0.5);
 }
@@ -510,6 +510,8 @@
     opacity: 0.03;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
+  /* Dark mode is pure black: no grain speckle. display: none, not opacity: 0, so it isn't painted. */
+  .dark .liquid-backdrop .grain { display: none; }
   .float-slow { animation: glass-float 9s ease-in-out infinite; }
   .float-slower { animation: glass-float 12s ease-in-out infinite; animation-delay: -4s; }
 }

@@ -5,6 +5,8 @@ export const MOCK_API_PORT = 8797;
 export const MOCK_API_URL = `http://127.0.0.1:${MOCK_API_PORT}`;
 
 export const MOCK_CREDENTIALS = { email: 'admin@example.test', password: 'mock-only-password' };
+// A second fictional admin of the same tenant, for tests where a different user signs in.
+export const MOCK_SECOND_CREDENTIALS = { email: 'second-admin@example.test', password: 'mock-only-password-2' }; // ae:allow-secret (fictional mock-only value)
 
 const DAY = 86_400_000;
 
@@ -104,6 +106,12 @@ export function buildFixtures(state) {
     admin: {
       id: 'adm_test', tenant_id: 'tn_test', email: MOCK_CREDENTIALS.email, first_name: 'Ada', last_name: 'Tester',
       is_active: true, created_at: iso(now - 90 * DAY), updated_at: iso(now),
+    },
+    secondCredentials: MOCK_SECOND_CREDENTIALS,
+    secondTokens: { requires_mfa: false, requires_mfa_setup: false, access_token: 'mock-access-token-2', refresh_token: 'mock-refresh-token-2' },
+    secondAdmin: {
+      id: 'adm_second', tenant_id: 'tn_test', email: MOCK_SECOND_CREDENTIALS.email, first_name: 'Grace', last_name: 'Example',
+      is_active: true, created_at: iso(now - 30 * DAY), updated_at: iso(now),
     },
     tenantStatus: {
       tenant_id: 'tn_test', code: 'ACME', name: 'Acme Test Co', status: 'active', fee_percentage: '1.0',

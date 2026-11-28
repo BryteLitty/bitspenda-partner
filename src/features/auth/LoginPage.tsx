@@ -16,7 +16,7 @@ function supportsWebAuthn(): boolean {
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const { setTokens } = useAuthStore();
+  const { signIn } = useAuthStore();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -40,7 +40,7 @@ export function LoginPage() {
       if (result.requires_mfa && result.mfa_token) {
         setMfaToken(result.mfa_token);
       } else if (result.access_token && result.refresh_token) {
-        setTokens(result.access_token, result.refresh_token);
+        signIn(result.access_token, result.refresh_token);
         navigate('/dashboard');
       } else if (result.requires_mfa_setup) {
         // This portal has no enrolment flow for a setup token yet.
@@ -73,7 +73,7 @@ export function LoginPage() {
       }
 
       const result = await authApi.passkeyVerify(email, credential);
-      setTokens(result.access_token, result.refresh_token);
+      signIn(result.access_token, result.refresh_token);
       navigate('/dashboard');
     } catch (err) {
       if (err instanceof Error && err.name === 'NotAllowedError') {
@@ -99,7 +99,7 @@ export function LoginPage() {
         code: mfaCode,
       });
 
-      setTokens(result.access_token, result.refresh_token);
+      signIn(result.access_token, result.refresh_token);
       navigate('/dashboard');
     } catch (err) {
       setError(getErrorMessage(err));

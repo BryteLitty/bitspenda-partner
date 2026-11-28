@@ -13,7 +13,7 @@ import { ArrowLeft, CheckCircle } from 'lucide-react';
 export function AcceptInvitePage() {
   const { token } = useParams<{ token: string }>();
   const navigate = useNavigate();
-  const setTokens = useAuthStore((state) => state.setTokens);
+  const signIn = useAuthStore((state) => state.signIn);
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -47,7 +47,7 @@ export function AcceptInvitePage() {
 
       // Auto-login if tokens are returned
       if (result.access_token && result.refresh_token) {
-        setTokens(result.access_token, result.refresh_token);
+        signIn(result.access_token, result.refresh_token);
         navigate('/dashboard');
       } else {
         // Fallback to success message if auto-login failed
