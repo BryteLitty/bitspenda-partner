@@ -36,6 +36,7 @@ import type { TenantStatus } from '@/types/payout';
 import type { PlatformMessage } from '@/types/messaging';
 import { PlatformBanner } from './PlatformBanner';
 import { ErrorBoundary } from './ErrorBoundary';
+import { LiquidBackdrop } from '@/components/brand/LiquidBackdrop';
 import { NotificationCenter } from '@/features/notifications/NotificationCenter';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
@@ -226,7 +227,8 @@ export function Layout({ children }: LayoutProps) {
   const currentPage = ALL_NAV_ITEMS.find((i) => isActivePath(location.pathname, i.href))?.name;
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen">
+      <LiquidBackdrop />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow-overlay">
         Skip to content
       </a>
@@ -235,7 +237,7 @@ export function Layout({ children }: LayoutProps) {
       <aside
         aria-label="Main navigation"
         className={cn(
-          'fixed inset-y-0 left-0 z-40 hidden flex-col border-r bg-card transition-[width] duration-200 lg:flex',
+          'glass-strong fixed inset-y-3 left-3 z-40 hidden flex-col rounded-2xl transition-[width] duration-200 lg:flex',
           collapsed ? 'w-16' : 'w-60',
         )}
       >
@@ -264,7 +266,7 @@ export function Layout({ children }: LayoutProps) {
       <DialogPrimitive.Root open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 lg:hidden" />
-          <DialogPrimitive.Content className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r bg-card shadow-overlay focus:outline-none lg:hidden">
+          <DialogPrimitive.Content className="glass-strong fixed inset-y-3 left-3 z-50 flex w-72 max-w-[85vw] flex-col rounded-2xl focus:outline-none lg:hidden">
             <DialogPrimitive.Title className="sr-only">Navigation</DialogPrimitive.Title>
             <div className="flex h-14 items-center justify-between border-b px-4">
               <Brand />
@@ -283,8 +285,8 @@ export function Layout({ children }: LayoutProps) {
         </DialogPrimitive.Portal>
       </DialogPrimitive.Root>
 
-      <div className={cn('flex min-h-screen flex-col transition-[padding] duration-200', collapsed ? 'lg:pl-16' : 'lg:pl-60')}>
-        <header className="sticky top-0 z-30 border-b bg-card/90 backdrop-blur supports-[backdrop-filter]:bg-card/75">
+      <div className={cn('flex min-h-screen flex-col transition-[padding] duration-200', collapsed ? 'lg:pl-[5.5rem]' : 'lg:pl-[16.5rem]')}>
+        <header className="glass-strong sticky top-3 z-30 mx-3 rounded-2xl lg:ml-0">
           <div className="flex h-14 items-center gap-3 px-4 lg:px-8">
             <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" onClick={() => setMobileMenuOpen(true)} aria-label="Open navigation">
               <Menu aria-hidden="true" className="h-5 w-5" />

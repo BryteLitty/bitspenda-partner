@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
+import { AuthShell } from '@/components/brand/AuthShell';
 import { useAuthStore } from '@/stores/authStore';
 import * as authApi from '@/api/auth';
 import { getErrorMessage } from '@/api/client';
@@ -108,56 +109,10 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen">
-      {/* Left side - Image with pure orange overlay */}
-      <div
-        className="hidden lg:block lg:w-1/2 relative"
-        style={{
-          backgroundImage: `url("https://images.unsplash.com/photo-1600880292203-757bb62b4baf?w=1200&h=1600&fit=crop")`,
-          backgroundPosition: 'center',
-          backgroundSize: 'cover',
-        }}
-      >
-        {/* Dark overlay */}
-        <div className="absolute inset-0 bg-black/75" />
-
-        {/* Content */}
-        <div className="relative z-10 flex flex-col justify-between h-full p-12 text-card">
-          {/* Logo */}
-          <div className="flex items-center gap-3">
-            <img src="/logo.png" alt="BitSpenda Partner" className="h-10 w-10" />
-            <span className="text-2xl font-bold">BitSpenda Partner</span>
-          </div>
-
-          {/* Main content */}
-          <div className="space-y-6">
-            <h1 className="text-4xl font-bold leading-tight">
-              Partner with us to<br />power global payments
-            </h1>
-            <p className="text-card/80 text-lg max-w-md">
-              Access instant cross-border payouts, real-time tracking, and seamless API integration for your business.
-            </p>
-          </div>
-
-          {/* Footer */}
-          <p className="text-card/50 text-sm">
-            Secure payments powered by Bitcoin Lightning
-          </p>
-        </div>
-      </div>
-
-      {/* Right side - White background with form */}
-      <div className="flex-1 flex items-center justify-center p-8 bg-card">
-        <div className="w-full max-w-md">
-          {/* Logo */}
-          <div className="flex justify-center mb-8">
-            <img src="/logo.png" alt="BitSpenda Partner" className="h-12 w-12" />
-          </div>
-
-          <div className="bg-card rounded-2xl border p-8">
-            <div className="text-center mb-8">
-              <h1 className="text-2xl font-bold">
-                {mfaToken ? 'Two-Factor Auth' : 'Welcome back'}
+    <AuthShell>
+            <div className="mb-8 text-center">
+              <h1 className="font-heading text-[1.75rem] font-semibold leading-tight tracking-tight">
+                {mfaToken ? 'Two-factor authentication' : 'Welcome back'}
               </h1>
               <p className="text-muted-foreground mt-2">
                 {mfaToken ? 'Enter your verification code' : 'Sign in to your partner dashboard'}
@@ -257,7 +212,7 @@ export function LoginPage() {
                         <span className="w-full border-t" />
                       </div>
                       <div className="relative flex justify-center text-xs">
-                        <span className="bg-card px-3 text-muted-foreground">or continue with</span>
+                        <span className="rounded-full px-3 text-muted-foreground backdrop-blur-sm">or</span>
                       </div>
                     </div>
 
@@ -281,13 +236,6 @@ export function LoginPage() {
                 )}
               </div>
             )}
-          </div>
-
-          <p className="text-center text-sm text-muted-foreground mt-8 lg:hidden">
-            Secure payments powered by Bitcoin Lightning
-          </p>
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   );
 }

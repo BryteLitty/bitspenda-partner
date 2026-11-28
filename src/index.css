@@ -123,7 +123,19 @@
     --chart-4: #7C3AED;
     --chart-5: #64748B;
 
-    --radius: 0.625rem;
+    --radius: 0.75rem;
+    /* Glass: translucent surfaces over the liquid backdrop (opaque enough that text keeps its contrast). */
+    --glass-bg: rgb(255 255 255 / 0.72);
+    --glass-bg-strong: rgb(255 255 255 / 0.86);
+    --glass-border: rgb(255 255 255 / 0.85);
+    --glass-edge: rgb(15 23 42 / 0.07);
+    --glass-highlight: rgb(255 255 255 / 0.9);
+    --glass-shadow: 0 1px 1px rgb(15 23 42 / 0.03), 0 8px 24px -8px rgb(120 60 10 / 0.12);
+    --backdrop-base: #F7F4EF;
+    --blob-1: #FFB25B;
+    --blob-2: #FFD9B0;
+    --blob-3: #CFE6FF;
+    --blob-4: #F3D9FF;
     --elevation-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
     --elevation-overlay: 0 10px 30px rgb(15 23 42 / 0.12), 0 2px 6px rgb(15 23 42 / 0.08);
 }
@@ -177,6 +189,17 @@
     --chart-4: #A78BFA;
     --chart-5: #94A3B8;
 
+    --glass-bg: rgb(22 16 11 / 0.66);
+    --glass-bg-strong: rgb(24 18 13 / 0.82);
+    --glass-border: rgb(255 255 255 / 0.10);
+    --glass-edge: rgb(255 255 255 / 0.06);
+    --glass-highlight: rgb(255 255 255 / 0.14);
+    --glass-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 20px 40px -20px rgb(0 0 0 / 0.8);
+    --backdrop-base: #000000;
+    --blob-1: #B05614;
+    --blob-2: #5A2A0A;
+    --blob-3: #8C4511;
+    --blob-4: #3A1A06;
     --elevation-card: 0 0 0 1px rgb(255 255 255 / 0.02);
     --elevation-overlay: 0 10px 30px rgb(0 0 0 / 0.5);
 }
@@ -190,6 +213,7 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
+    background-color: var(--backdrop-base);
     font-family: var(--font-sans);
   }
   h1, h2, h3, h4, h5, h6 {
@@ -258,9 +282,84 @@
   }
 }
 
+/* ---------- Liquid glass ---------- */
+@layer components {
+  /* Frosted surface: blur + saturation of whatever is behind, a light-catching top edge, soft depth. */
+  .glass {
+    background-color: var(--glass-bg);
+    -webkit-backdrop-filter: blur(22px) saturate(1.6);
+    backdrop-filter: blur(22px) saturate(1.6);
+    border: 1px solid var(--glass-border);
+    box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+  }
+  .glass-strong {
+    background-color: var(--glass-bg-strong);
+    -webkit-backdrop-filter: blur(28px) saturate(1.8);
+    backdrop-filter: blur(28px) saturate(1.8);
+    border: 1px solid var(--glass-border);
+    box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+  }
+  /* Diagonal sheen that sits on top of a glass surface. */
+  .glass-sheen {
+    position: relative;
+    isolation: isolate;
+  }
+  .glass-sheen::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: linear-gradient(135deg, rgb(255 255 255 / 0.35) 0%, rgb(255 255 255 / 0) 38%, rgb(255 255 255 / 0) 70%, rgb(255 255 255 / 0.12) 100%);
+    mix-blend-mode: soft-light;
+    z-index: -1;
+  }
+  /* Fluid, slowly moving colour field behind the app. */
+  .liquid-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: -10;
+    overflow: hidden;
+    background: var(--backdrop-base);
+  }
+  .liquid-backdrop .blob {
+    position: absolute;
+    border-radius: 9999px;
+    filter: blur(70px);
+    opacity: 0.85;
+    will-change: transform;
+    animation: liquid-drift 26s ease-in-out infinite alternate;
+  }
+  .liquid-backdrop .blob-1 { width: 46vw; height: 46vw; left: -8vw; top: -12vw; background: radial-gradient(circle at 30% 30%, var(--blob-1), transparent 65%); }
+  .liquid-backdrop .blob-2 { width: 52vw; height: 40vw; right: -14vw; top: 8vh; background: radial-gradient(circle at 60% 40%, var(--blob-2), transparent 65%); animation-duration: 32s; animation-delay: -8s; }
+  .liquid-backdrop .blob-3 { width: 38vw; height: 38vw; left: 28vw; bottom: -16vw; background: radial-gradient(circle at 50% 50%, var(--blob-3), transparent 65%); animation-duration: 38s; animation-delay: -14s; }
+  .liquid-backdrop .blob-4 { width: 30vw; height: 30vw; right: 6vw; bottom: -6vw; background: radial-gradient(circle at 50% 50%, var(--blob-4), transparent 65%); animation-duration: 29s; animation-delay: -4s; }
+  .liquid-backdrop .grain {
+    position: absolute;
+    inset: 0;
+    opacity: 0.06;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .float-slow { animation: glass-float 9s ease-in-out infinite; }
+  .float-slower { animation: glass-float 12s ease-in-out infinite; animation-delay: -4s; }
+}
+
+@keyframes liquid-drift {
+  0% { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  50% { transform: translate3d(4vw, 3vh, 0) scale(1.12) rotate(20deg); }
+  100% { transform: translate3d(-3vw, -2vh, 0) scale(0.95) rotate(-10deg); }
+}
+
+@keyframes glass-float {
+  0%, 100% { transform: translateY(0) rotate(var(--tilt, 0deg)); }
+  50% { transform: translateY(-14px) rotate(calc(var(--tilt, 0deg) + 3deg)); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }

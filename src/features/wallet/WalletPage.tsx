@@ -17,6 +17,7 @@ import { Pagination } from '@/components/shared/Pagination';
 import { CopyButton } from '@/components/shared/CopyButton';
 import { DetailRow, HashRow, PaymentDetailDialog } from '@/features/transactions/TransactionDialogs';
 import { useAsync } from '@/hooks/useAsync';
+import { GlassCoin } from '@/components/brand/GlassArt';
 import * as walletApi from '@/api/wallet';
 import { getErrorMessage } from '@/api/client';
 import type { Invoice, Payment } from '@/types/wallet';
@@ -350,6 +351,7 @@ export function WalletPage() {
             value={balance ? (usd(balance.available_sats) === null ? formatSats(balance.available_sats) : formatUsd(usd(balance.available_sats))) : '—'}
             hint={balance ? (btcUsd ? formatSats(balance.available_sats) : 'USD rate unavailable') : undefined}
             badge={balance ? <StatusBadge status={balance.status} /> : undefined}
+            art={<GlassCoin kind="btc" size={120} />}
           />
           <StatCard
             loading={summary.loading}

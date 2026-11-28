@@ -23,6 +23,8 @@ import { formatUsd, formatSats, formatPercent, formatRelative, formatDate, satsT
 import { bucketByLocalDay } from '@/lib/time-buckets';
 import { cn } from '@/lib/utils';
 import { CreatePayoutSheet } from './CreatePayoutSheet';
+import { ActionTile } from '@/components/brand/ActionTile';
+import { GlassCoin } from '@/components/brand/GlassArt';
 import { PayoutDetailModal } from './PayoutDetailModal';
 
 type ActivityType = 'payout' | 'deposit' | 'wallet_payment';
@@ -187,6 +189,7 @@ export function DashboardPage() {
               }
               badge={data?.balance && data.balance.status !== 'active' ? <StatusBadge status={data.balance.status} /> : undefined}
               icon={<Wallet />}
+              art={<GlassCoin kind="btc" size={110} />}
             />
             <StatCard
               loading={loading}
@@ -209,6 +212,15 @@ export function DashboardPage() {
               hint={data ? `${formatNumber(data.stats.failed_payouts)} failed of ${formatNumber(data.stats.total_payouts)}` : undefined}
               icon={<Percent />}
             />
+          </section>
+
+          <section aria-labelledby="move-money-title">
+            <h2 id="move-money-title" className="mb-3 font-heading text-lg font-semibold">Move money</h2>
+            <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
+              <ActionTile title="Send payout" description="Pay out to banks and mobile money" icon={Send} art="send" onClick={() => setShowCreate(true)} />
+              <ActionTile title="Receive BTC" description="Create a Lightning invoice" icon={ArrowDownLeft} art="receive" to="/wallet" />
+              <ActionTile title="Settle to fiat" description="Convert checkout payments automatically" icon={RefreshCw} art="convert" to="/checkout/settings" />
+            </div>
           </section>
 
           <section aria-label="Last 7 days" className="grid gap-4 lg:grid-cols-2">

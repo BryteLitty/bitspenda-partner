@@ -7,7 +7,7 @@ test.beforeEach(async ({ request }) => {
 
 async function startGhanaPayout(page: Page) {
   await page.goto('/dashboard');
-  await page.getByRole('button', { name: 'Send payout' }).click();
+  await page.getByRole('button', { name: 'Send payout', exact: true }).first().click();
   await page.getByLabel(/Amount \(GHS\)/).fill('100');
   await page.getByLabel('Phone Number').fill('0241234567');
   await page.getByRole('button', { name: 'Get Quote' }).click();
@@ -42,7 +42,7 @@ test('status polling resumes after the sheet is closed and reopened (R4)', async
   await startGhanaPayout(page);
   await page.keyboard.press('Escape'); // preventClose: Escape is blocked, so close via the page
   await page.goto('/dashboard');
-  await page.getByRole('button', { name: 'Send payout' }).click();
+  await page.getByRole('button', { name: 'Send payout', exact: true }).first().click();
   await expect(page.getByText('Pay Lightning Invoice')).toBeVisible();
   await completePayoutOnPoll(page);
   await expect(page.getByText('Payout Complete!')).toBeVisible({ timeout: 10_000 });

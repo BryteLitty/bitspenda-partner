@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { AuthShell } from '@/components/brand/AuthShell';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { buttonVariants } from '@/components/ui/button-variants';
@@ -76,14 +77,7 @@ export function ResetPasswordPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted p-4">
-      <div className="w-full max-w-sm">
-        <div className="flex items-center justify-center gap-2 mb-8">
-          <img src="/logo.png" alt="BitSpenda Partner" className="h-10 w-10" />
-          <span className="text-2xl font-bold">BitSpenda Partner</span>
-        </div>
-
-        <div className="bg-card rounded-xl border p-6 ">
+    <AuthShell>
           {verifying ? (
             <div className="flex flex-col items-center justify-center py-8">
               <LoadingSpinner />
@@ -94,7 +88,7 @@ export function ResetPasswordPage() {
               <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-negative-subtle">
                 <XCircle className="h-6 w-6 text-negative" />
               </div>
-              <h1 className="text-xl font-semibold mb-2">Invalid Link</h1>
+              <h1 className="font-heading text-2xl font-semibold tracking-tight mb-2">Invalid Link</h1>
               <p className="text-sm text-muted-foreground mb-6">
                 {verifyError || 'This reset link is invalid or has expired.'}
               </p>
@@ -111,7 +105,7 @@ export function ResetPasswordPage() {
               <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-positive-subtle">
                 <CheckCircle className="h-6 w-6 text-positive" />
               </div>
-              <h1 className="text-xl font-semibold mb-2">Password Reset</h1>
+              <h1 className="font-heading text-2xl font-semibold tracking-tight mb-2">Password Reset</h1>
               <p className="text-sm text-muted-foreground mb-6">
                 Your password has been updated.
               </p>
@@ -122,7 +116,7 @@ export function ResetPasswordPage() {
           ) : (
             <>
               <div className="text-center mb-6">
-                <h1 className="text-xl font-semibold">Reset Password</h1>
+                <h1 className="font-heading text-2xl font-semibold tracking-tight">Reset Password</h1>
                 {tokenInfo && (
                   <p className="text-sm text-muted-foreground mt-1">
                     New password for {tokenInfo.email}
@@ -173,8 +167,6 @@ export function ResetPasswordPage() {
               </div>
             </>
           )}
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   );
 }

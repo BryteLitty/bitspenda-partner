@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AuthShell } from '@/components/brand/AuthShell';
 import { useNavigate, useParams, Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -60,20 +61,13 @@ export function AcceptInvitePage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted p-4">
-      <div className="w-full max-w-sm">
-        <div className="flex items-center justify-center gap-2 mb-8">
-          <img src="/logo.png" alt="BitSpenda Partner" className="h-10 w-10" />
-          <span className="text-2xl font-bold">BitSpenda Partner</span>
-        </div>
-
-        <div className="bg-card rounded-xl border p-6 ">
+    <AuthShell>
           {success ? (
             <div className="text-center">
               <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-positive-subtle">
                 <CheckCircle className="h-6 w-6 text-positive" />
               </div>
-              <h1 className="text-xl font-semibold mb-2">Account Created</h1>
+              <h1 className="font-heading text-2xl font-semibold tracking-tight mb-2">Account Created</h1>
               <p className="text-sm text-muted-foreground mb-6">
                 Your account has been set up successfully.
               </p>
@@ -84,7 +78,7 @@ export function AcceptInvitePage() {
           ) : (
             <>
               <div className="text-center mb-6">
-                <h1 className="text-xl font-semibold">Accept Invitation</h1>
+                <h1 className="font-heading text-2xl font-semibold tracking-tight">Accept Invitation</h1>
                 <p className="text-sm text-muted-foreground mt-1">
                   Create your password to get started
                 </p>
@@ -136,8 +130,6 @@ export function AcceptInvitePage() {
               </div>
             </>
           )}
-        </div>
-      </div>
-    </div>
+    </AuthShell>
   );
 }
