@@ -134,7 +134,7 @@ export function PayoutsPage() {
       />
 
       {error && !data ? (
-        <Card className="shadow-card"><ErrorState message={error} onRetry={reload} /></Card>
+        <Card><ErrorState message={error} onRetry={reload} /></Card>
       ) : (
         <>
           {error && <ErrorState inline title="Couldn't refresh transactions" message={error} onRetry={reload} />}
@@ -145,7 +145,7 @@ export function PayoutsPage() {
             <StatCard loading={loading} label="Wallet payments" value={formatNumber(data?.paymentTotal)} hint="Sent from your wallet" />
           </section>
 
-          <Card className="overflow-hidden shadow-card">
+          <Card className="overflow-hidden">
             <div className="flex flex-col gap-3 border-b px-5 py-4 lg:flex-row lg:items-center">
               <h2 className="font-heading text-base font-semibold lg:mr-auto">All transactions</h2>
               <div className="relative lg:w-72">
@@ -164,7 +164,7 @@ export function PayoutsPage() {
                   aria-label="Filter by type"
                   value={typeFilter}
                   onChange={(e) => setFilter(setTypeFilter)(e.target.value as '' | TxType)}
-                  className="h-9 rounded-md border border-input bg-card px-3 text-sm"
+                  className="h-9 rounded-md border border-input bg-glass-control px-3 text-sm"
                 >
                   <option value="">All types</option>
                   <option value="payout">Payouts</option>
@@ -175,7 +175,7 @@ export function PayoutsPage() {
                   aria-label="Filter by status"
                   value={statusFilter}
                   onChange={(e) => setFilter(setStatusFilter)(e.target.value)}
-                  className="h-9 rounded-md border border-input bg-card px-3 text-sm"
+                  className="h-9 rounded-md border border-input bg-glass-control px-3 text-sm"
                 >
                   <option value="">All statuses</option>
                   {statuses.map((s) => (
@@ -222,7 +222,7 @@ export function PayoutsPage() {
                           <Tr key={`${t.type}-${t.id}`} interactive>
                             <Td>
                               <div className="flex items-center gap-3">
-                                <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">{meta.icon}</span>
+                                <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-glass-control text-muted-foreground">{meta.icon}</span>
                                 <div className="min-w-0">
                                   <RowAction onClick={() => setSelected(t)} className="block max-w-[16rem] truncate font-medium" aria-label={`View ${meta.label.toLowerCase()} ${t.reference}`}>
                                     {t.reference}
@@ -249,7 +249,7 @@ export function PayoutsPage() {
             )}
 
             {!loading && filtered.length > 0 && (
-              <div className="space-y-3 border-t px-5 py-3">
+              <div className="space-y-3 border-t border-glass-divider px-5 py-3">
                 <Pagination page={currentPage} totalPages={totalPages} onPageChange={setPage} totalItems={filtered.length} itemLabel="transactions" />
                 {truncated && (
                   <p className="flex items-start gap-2 text-xs text-muted-foreground">

@@ -479,7 +479,7 @@ export function APIKeysPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleRevoke} className="bg-negative hover:bg-negative">
+            <AlertDialogAction onClick={handleRevoke} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
               Revoke Key
             </AlertDialogAction>
           </AlertDialogFooter>

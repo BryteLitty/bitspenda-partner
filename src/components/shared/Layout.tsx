@@ -132,7 +132,7 @@ function NavLinks({ pathname, collapsed }: { pathname: string; collapsed: boolea
                     aria-label={collapsed ? item.name : undefined}
                     aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'group relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                      'group relative flex items-center gap-3 rounded-full px-3.5 py-2 text-sm font-medium transition-colors',
                       active ? 'bg-primary text-primary-foreground shadow-card' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
                       collapsed && 'justify-center px-2',
                     )}
@@ -228,7 +228,7 @@ export function Layout({ children }: LayoutProps) {
 
   return (
     <div className="min-h-screen">
-      <LiquidBackdrop />
+      <LiquidBackdrop variant="still" />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow-overlay">
         Skip to content
       </a>
@@ -237,7 +237,7 @@ export function Layout({ children }: LayoutProps) {
       <aside
         aria-label="Main navigation"
         className={cn(
-          'glass-strong fixed inset-y-3 left-3 z-40 hidden flex-col rounded-2xl transition-[width] duration-200 lg:flex',
+          'glass-strong glass-chrome fixed inset-y-3 left-3 z-40 hidden flex-col rounded-[1.75rem] transition-[width] duration-200 lg:flex',
           collapsed ? 'w-16' : 'w-60',
         )}
       >
@@ -265,8 +265,8 @@ export function Layout({ children }: LayoutProps) {
       {/* Mobile navigation drawer (Radix dialog: focus trap, Escape, focus return) */}
       <DialogPrimitive.Root open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
         <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 lg:hidden" />
-          <DialogPrimitive.Content className="glass-strong fixed inset-y-3 left-3 z-50 flex w-72 max-w-[85vw] flex-col rounded-2xl focus:outline-none lg:hidden">
+          <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-scrim lg:hidden" />
+          <DialogPrimitive.Content className="glass-strong glass-overlay fixed inset-y-3 left-3 z-50 flex w-72 max-w-[85vw] flex-col rounded-2xl focus:outline-none lg:hidden">
             <DialogPrimitive.Title className="sr-only">Navigation</DialogPrimitive.Title>
             <div className="flex h-14 items-center justify-between border-b px-4">
               <Brand />
@@ -286,8 +286,8 @@ export function Layout({ children }: LayoutProps) {
       </DialogPrimitive.Root>
 
       <div className={cn('flex min-h-screen flex-col transition-[padding] duration-200', collapsed ? 'lg:pl-[5.5rem]' : 'lg:pl-[16.5rem]')}>
-        <header className="glass-strong sticky top-3 z-30 mx-3 rounded-2xl lg:ml-0">
-          <div className="flex h-14 items-center gap-3 px-4 lg:px-8">
+        <header className="glass-strong glass-chrome sticky top-3 z-30 mx-3 rounded-full lg:ml-0">
+          <div className="flex h-14 items-center gap-3 px-4 lg:px-6">
             <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" onClick={() => setMobileMenuOpen(true)} aria-label="Open navigation">
               <Menu aria-hidden="true" className="h-5 w-5" />
             </Button>

@@ -14,7 +14,7 @@ const SheetOverlay = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Overlay
     className={cn(
-      'fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+      'fixed inset-0 z-50 bg-scrim data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
       className
     )}
     {...props}
@@ -38,7 +38,7 @@ const SheetContent = React.forwardRef<
     <SheetPortal>
       {preventClose ? (
         // Non-interactive backdrop when close is prevented
-        <div className="fixed inset-0 z-50 bg-black/50" />
+        <div className="fixed inset-0 z-50 bg-scrim" />
       ) : (
         <SheetOverlay />
       )}
@@ -63,7 +63,7 @@ const SheetContent = React.forwardRef<
           onInteractOutside?.(e);
         }}
         className={cn(
-          'glass-strong fixed z-50 gap-4 p-6 transition ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:duration-500',
+          'glass-strong glass-overlay fixed z-50 gap-4 p-6 transition ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:duration-500',
           side === 'right' &&
             'inset-y-0 right-0 h-full w-full max-w-md border-l data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right',
           side === 'left' &&

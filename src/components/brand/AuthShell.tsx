@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '@/lib/theme';
 import { LiquidBackdrop } from './LiquidBackdrop';
-import { GlassCoin } from './GlassArt';
+import { CoinIcon } from './CoinIcon';
 
 interface AuthShellProps {
   children: React.ReactNode;
@@ -18,16 +18,18 @@ export function AuthShell({ children, footnote = 'Secure payments powered by Bit
   const { resolved, toggle } = useTheme();
   return (
     <div className="relative flex min-h-screen flex-col overflow-hidden">
-      <LiquidBackdrop />
+      <LiquidBackdrop variant="drift" />
 
-      {/* Decorative glass coins */}
+      {/* Decorative coins: real BTC / USDT / USDC marks, floating at different depths */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        <GlassCoin kind="btc" size={300} className="float-slow absolute -right-10 top-16 hidden opacity-95 md:block lg:right-[8%]" />
-        <GlassCoin kind="usdt" size={360} className="float-slower absolute -bottom-24 -left-20 hidden opacity-90 md:block lg:left-[4%]" />
-        <GlassCoin kind="usdc" size={170} className="float-slower absolute left-[18%] top-[10%] hidden opacity-90 lg:block" />
-        <GlassCoin kind="btc" size={120} className="float-slow absolute bottom-[12%] right-[22%] hidden opacity-70 lg:block" />
-        <GlassCoin kind="btc" size={96} className="float-slow absolute -right-6 top-[11%] opacity-80 md:hidden" />
-        <GlassCoin kind="usdt" size={120} className="float-slower absolute -bottom-8 -left-8 opacity-70 md:hidden" />
+        <CoinIcon kind="btc" size={148} className="float-slow absolute right-[9%] top-[14%] hidden rotate-[14deg] md:block" />
+        <CoinIcon kind="usdt" size={112} className="float-slower absolute bottom-[14%] left-[10%] hidden -rotate-[12deg] md:block" />
+        <CoinIcon kind="usdc" size={84} className="float-slower absolute left-[16%] top-[16%] hidden rotate-[8deg] lg:block" />
+        {/* Far coins read as distant through lower opacity only: a blur() filter on a floating layer re-runs every frame. */}
+        <CoinIcon kind="btc" size={56} className="float-slow absolute bottom-[18%] right-[18%] hidden -rotate-[10deg] opacity-60 lg:block" />
+        <CoinIcon kind="usdc" size={44} className="float-slow absolute right-[28%] top-[8%] hidden rotate-[20deg] opacity-50 lg:block" />
+        <CoinIcon kind="btc" size={64} className="float-slow absolute -right-3 top-[9%] rotate-[14deg] md:hidden" />
+        <CoinIcon kind="usdt" size={52} className="float-slower absolute -left-3 bottom-[8%] -rotate-[12deg] md:hidden" />
       </div>
 
       <header className="relative z-10 flex items-center justify-between px-6 py-5 sm:px-10">

@@ -65,6 +65,15 @@
     --color-chart-5: var(--chart-5);
     --color-chart-grid: var(--border);
 
+    /* Translucent layers on glass: table head, row hover, control fills, dividers. */
+    --color-glass-head: var(--glass-head);
+    --color-glass-hover: var(--glass-hover);
+    --color-glass-control: var(--glass-control);
+    --color-glass-control-active: var(--glass-control-active);
+    --color-glass-divider: var(--glass-divider);
+    /* Dimming layer under dialogs, sheets and the mobile nav (modelled by the contrast tests). */
+    --color-scrim: var(--scrim);
+
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
@@ -88,54 +97,88 @@
     --secondary: #F1F5F9;
     --secondary-foreground: #0F172A;
     --muted: #F1F5F9;
-    --muted-foreground: #475569;
+    --muted-foreground: #334155;
     --accent: #F1F5F9;
     --accent-foreground: #0F172A;
-    --destructive: #B91C1C;
+    --destructive: #991B1B;
     --destructive-foreground: #FFFFFF;
     --border: #E2E8F0;
-    --input: #8A94A6;
-    --ring: #B45309;
+    --input: #6B7385;
+    --ring: #7C3505;
 
     --brand: #F7931A;
     --brand-deep: #974F23;
-    --brand-text: #B45309;
+    --brand-text: #7C3505;
     --brand-subtle: #FFF4E5;
 
-    --positive: #047857;
+    /* Status colours are drawn as text on near-clear glass, so they are one step darker than
+       the usual -700 shades (checked over every glass stack in src/lib/contrast.test.ts). */
+    --positive: #065F46;
     --positive-subtle: #ECFDF5;
     --positive-subtle-foreground: #065F46;
-    --negative: #B91C1C;
+    --negative: #991B1B;
     --negative-subtle: #FEF2F2;
     --negative-subtle-foreground: #991B1B;
-    --warning: #B45309;
+    --warning: #92400E;
     --warning-subtle: #FFFBEB;
     --warning-subtle-foreground: #92400E;
-    --info: #1D4ED8;
+    --info: #1E40AF;
     --info-subtle: #EFF6FF;
     --info-subtle-foreground: #1E40AF;
     --neutral-subtle: #F1F5F9;
     --neutral-subtle-foreground: #334155;
 
-    --chart-1: #D97706;
+    /*
+     * Chart strokes need 3:1 on the near-clear card glass over the darkest backdrop blob.
+     * Only --chart-1 (volume area) is drawn today; the payout bars use --foreground. 2-5 are
+     * the reserved series palette for multi-series charts, kept contrast-tested so they are
+     * ready to use.
+     */
+    --chart-1: #B45309;
     --chart-2: #2563EB;
-    --chart-3: #059669;
+    --chart-3: #047857;
     --chart-4: #7C3AED;
     --chart-5: #64748B;
 
     --radius: 0.75rem;
-    /* Glass: translucent surfaces over the liquid backdrop (opaque enough that text keeps its contrast). */
-    --glass-bg: rgb(255 255 255 / 0.72);
-    --glass-bg-strong: rgb(255 255 255 / 0.86);
-    --glass-border: rgb(255 255 255 / 0.85);
-    --glass-edge: rgb(15 23 42 / 0.07);
-    --glass-highlight: rgb(255 255 255 / 0.9);
-    --glass-shadow: 0 1px 1px rgb(15 23 42 / 0.03), 0 8px 24px -8px rgb(120 60 10 / 0.12);
-    --backdrop-base: #F7F4EF;
-    --blob-1: #FFB25B;
-    --blob-2: #FFD9B0;
-    --blob-3: #CFE6FF;
-    --blob-4: #F3D9FF;
+    /*
+     * Glass: near-clear tints over the liquid backdrop, like real glass. Every tint is
+     * rgb(R G B / A) so src/lib/contrast.test.ts can blend the full stack and check AA.
+     */
+    --glass-bg: rgb(255 255 255 / 0.04);
+    --glass-bg-strong: rgb(255 255 255 / 0.18);
+    /*
+     * Overlays (dialog, modal, sheet, mobile nav, popover) use .glass-strong.glass-overlay: an
+     * opaque-ish panel, because they sit over the dark --scrim and over busy page content.
+     * Only these panels are heavier; page glass stays near-clear.
+     */
+    --glass-overlay: rgb(255 255 255 / 0.86);
+    --scrim: rgb(0 0 0 / 0.5);
+    --glass-shine: rgb(255 255 255 / 0.28);
+    /* Static corner gloss (.glass-sheen::before), plain alpha: no blend mode to composite. */
+    --glass-gloss: rgb(255 255 255 / 0.12);
+    --glass-rim: rgb(255 255 255 / 0.55);
+    --glass-fringe-warm: rgb(255 90 140 / 0.1);
+    --glass-fringe-cool: rgb(80 170 255 / 0.12);
+    --glass-head: rgb(255 255 255 / 0.16);
+    --glass-hover: rgb(255 255 255 / 0.18);
+    --glass-control: rgb(255 255 255 / 0.22);
+    --glass-control-active: rgb(255 255 255 / 0.6);
+    --glass-divider: rgb(15 23 42 / 0.08);
+    --glass-border: rgb(255 255 255 / 0.7);
+    --glass-edge: rgb(15 23 42 / 0.1);
+    --glass-highlight: rgb(255 255 255 / 0.95);
+    --glass-shadow: 0 8px 30px -8px rgb(15 23 42 / 0.12), 0 1px 2px rgb(15 23 42 / 0.05);
+    /* Chart tooltip: a near-opaque white pill in both themes. */
+    --tooltip-bg: rgb(255 255 255 / 0.94);
+    --tooltip-foreground: #0F172A;
+    --tooltip-muted: #475569;
+    --tooltip-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.35);
+    --backdrop-base: #F4F5F7;
+    --blob-1: #CDD3DC;
+    --blob-2: #DADDE3;
+    --blob-3: #C9D0DA;
+    --blob-4: #D8D4DF;
     --elevation-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
     --elevation-overlay: 0 10px 30px rgb(15 23 42 / 0.12), 0 2px 6px rgb(15 23 42 / 0.08);
 }
@@ -154,30 +197,32 @@
     --secondary: #171717;
     --secondary-foreground: #EDEDED;
     --muted: #141414;
-    --muted-foreground: #A3A3A3;
+    --muted-foreground: #D4D4D4;
     --accent: #171717;
     --accent-foreground: #EDEDED;
-    --destructive: #DC2626;
-    --destructive-foreground: #FFFFFF;
+    /* text-destructive sits on glass, so the dark red is light; its buttons take dark text. */
+    --destructive: #FECACA;
+    --destructive-foreground: #450A0A;
     --border: #262626;
-    --input: #6B6B6B;
+    --input: #A8A8A8;
     --ring: #F7931A;
 
     --brand: #F7931A;
     --brand-deep: #974F23;
-    --brand-text: #F59E0B;
+    --brand-text: #FFC680;
     --brand-subtle: #2A1A06;
 
-    --positive: #34D399;
+    /* Lighter than the usual -400 shades so status text stays AA on lit glass over the grey blobs. */
+    --positive: #6EE7B7;
     --positive-subtle: #062018;
     --positive-subtle-foreground: #6EE7B7;
-    --negative: #F87171;
+    --negative: #FECACA;
     --negative-subtle: #2A0B0B;
     --negative-subtle-foreground: #FCA5A5;
-    --warning: #FBBF24;
+    --warning: #FCD34D;
     --warning-subtle: #2A1D05;
     --warning-subtle-foreground: #FCD34D;
-    --info: #60A5FA;
+    --info: #BFDBFE;
     --info-subtle: #0A1A33;
     --info-subtle-foreground: #93C5FD;
     --neutral-subtle: #171717;
@@ -189,17 +234,37 @@
     --chart-4: #A78BFA;
     --chart-5: #94A3B8;
 
-    --glass-bg: rgb(22 16 11 / 0.66);
-    --glass-bg-strong: rgb(24 18 13 / 0.82);
-    --glass-border: rgb(255 255 255 / 0.10);
-    --glass-edge: rgb(255 255 255 / 0.06);
-    --glass-highlight: rgb(255 255 255 / 0.14);
-    --glass-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 20px 40px -20px rgb(0 0 0 / 0.8);
+    --glass-bg: rgb(255 255 255 / 0.01);
+    --glass-bg-strong: rgb(255 255 255 / 0.035);
+    /* Dark overlays are smoked glass: darkening keeps light text AA over bright page fills. */
+    --glass-overlay: rgb(10 10 10 / 0.78);
+    --scrim: rgb(0 0 0 / 0.6);
+    --glass-shine: rgb(255 255 255 / 0.03);
+    /* The old soft-light gloss was invisible on the near-black backdrop; adding light here costs contrast. */
+    --glass-gloss: rgb(255 255 255 / 0);
+    --glass-rim: rgb(255 255 255 / 0.03);
+    --glass-fringe-warm: rgb(255 90 140 / 0.1);
+    --glass-fringe-cool: rgb(80 170 255 / 0.12);
+    --glass-head: rgb(255 255 255 / 0.02);
+    /* Visible on near-black: 3% was practically invisible (e2e asserts >= 0.06). */
+    --glass-hover: rgb(255 255 255 / 0.07);
+    /* Dark controls are recessed wells: a smoky tint, so text and borders gain contrast. */
+    --glass-control: rgb(0 0 0 / 0.25);
+    --glass-control-active: rgb(255 255 255 / 0.03);
+    --glass-divider: rgb(255 255 255 / 0.08);
+    --glass-border: rgb(255 255 255 / 0.12);
+    --glass-edge: rgb(255 255 255 / 0.03);
+    --glass-highlight: rgb(255 255 255 / 0.2);
+    --glass-shadow: 0 20px 40px -20px rgb(0 0 0 / 0.9);
+    --tooltip-bg: rgb(255 255 255 / 0.94);
+    --tooltip-foreground: #0F172A;
+    --tooltip-muted: #475569;
+    --tooltip-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.5);
     --backdrop-base: #000000;
-    --blob-1: #B05614;
-    --blob-2: #5A2A0A;
-    --blob-3: #8C4511;
-    --blob-4: #3A1A06;
+    --blob-1: #2E2E31;
+    --blob-2: #202022;
+    --blob-3: #38383B;
+    --blob-4: #1B1B1C;
     --elevation-card: 0 0 0 1px rgb(255 255 255 / 0.02);
     --elevation-overlay: 0 10px 30px rgb(0 0 0 / 0.5);
 }
@@ -232,7 +297,7 @@
     height: 1rem;
     border: 1.5px solid var(--input);
     border-radius: 0.25rem;
-    background-color: var(--card);
+    background-color: var(--glass-control);
     cursor: pointer;
     position: relative;
     transition: background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
@@ -258,8 +323,13 @@
     accent-color: var(--primary);
   }
   select {
-    background-color: var(--card);
+    background-color: var(--glass-control);
     color: var(--foreground);
+  }
+  /* Native option lists can't be translucent; give them the opaque popover colours so they stay readable. */
+  select option {
+    background-color: var(--popover);
+    color: var(--popover-foreground);
   }
 }
 
@@ -284,20 +354,67 @@
 
 /* ---------- Liquid glass ---------- */
 @layer components {
-  /* Frosted surface: blur + saturation of whatever is behind, a light-catching top edge, soft depth. */
+  /*
+   * Real glass: a near-clear body with only a light frost, so the backdrop (and content
+   * scrolling under the header) stays visible. Legibility is guaranteed by the stacked
+   * contrast tests in src/lib/contrast.test.ts, not by a milky tint.
+   *
+   * Optics, all paint-only (no layout, no JS per frame):
+   *  - hairline 0.5px rim plus a crisp 1px top highlight;
+   *  - edge lensing: an inset glow that is brightest at the border and fades inward;
+   *  - a very subtle chromatic fringe (warm left, cool right) on the edges.
+   *
+   * Performance: each glass surface re-runs its backdrop filter whenever what is under it or
+   * on it repaints: on the auth pages the backdrop drifts, and on every page the stepped
+   * .glass-sheen highlight repaints its own card (the app-shell backdrop is still). Keep that
+   * pass to blur() + saturate() only. An SVG url() backdrop filter (tried for refraction) or a
+   * blend mode over the backdrop dropped /wallet to ~13 fps headless and stalled the tab;
+   * e2e/glass-perf.spec.ts guards the frame rate.
+   */
+  .glass,
+  .glass-strong {
+    /* Hairline rim: 0.5px renders as a single device pixel on high-density screens. */
+    border: 0.5px solid var(--glass-border);
+    box-shadow:
+      inset 0 1px 0 var(--glass-highlight),
+      inset 0 0 0 1px var(--glass-edge),
+      inset 0 0 16px -6px var(--glass-rim),
+      inset 1.5px 0 1px -1px var(--glass-fringe-warm),
+      inset -1.5px 0 1px -1px var(--glass-fringe-cool),
+      var(--glass-shadow);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  }
   .glass {
+    --glass-blur: 7px;
+    --glass-sat: 1.6;
     background-color: var(--glass-bg);
-    -webkit-backdrop-filter: blur(22px) saturate(1.6);
-    backdrop-filter: blur(22px) saturate(1.6);
-    border: 1px solid var(--glass-border);
-    box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
   }
   .glass-strong {
+    /* Overlays (dialog, popover, sheet) sit over busy content: keep a heavier frost. */
+    --glass-blur: 20px;
+    --glass-sat: 1.6;
     background-color: var(--glass-bg-strong);
-    -webkit-backdrop-filter: blur(28px) saturate(1.8);
-    backdrop-filter: blur(28px) saturate(1.8);
-    border: 1px solid var(--glass-border);
-    box-shadow: inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px var(--glass-edge), var(--glass-shadow);
+  }
+  /* Header and sidebar (app chrome): clearer than overlays so content scrolling underneath shows through. */
+  .glass-strong.glass-chrome {
+    --glass-blur: 12px;
+  }
+  /*
+   * Overlay panels (dialog, modal, sheet, mobile nav, popover) sit over the dark scrim and busy
+   * page content, so only they get the opaque-ish --glass-overlay; page glass stays near-clear.
+   */
+  .glass-strong.glass-overlay {
+    background-color: var(--glass-overlay);
+  }
+  .dark .glass,
+  .dark .glass-strong {
+    --glass-sat: 1.3;
+  }
+  /* Without backdrop-filter support the page glass falls back to the strong tint. */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass, .glass-strong { background-color: var(--glass-bg-strong); }
+    .glass-strong.glass-overlay { background-color: var(--glass-overlay); }
   }
   /* Diagonal sheen that sits on top of a glass surface. */
   .glass-sheen {
@@ -310,9 +427,48 @@
     inset: 0;
     border-radius: inherit;
     pointer-events: none;
-    background: linear-gradient(135deg, rgb(255 255 255 / 0.35) 0%, rgb(255 255 255 / 0) 38%, rgb(255 255 255 / 0) 70%, rgb(255 255 255 / 0.12) 100%);
-    mix-blend-mode: soft-light;
+    /* Brightest at the top-left corner, a faint return at the bottom-right. */
+    background: linear-gradient(135deg, var(--glass-gloss) 0%, transparent 40%, transparent 80%, var(--glass-gloss) 100%);
     z-index: -1;
+  }
+  /*
+   * Moving specular highlight: two soft diagonal light bands drift slowly across the glass.
+   * One gradient layer whose peak is --glass-shine (the contrast tests include it), and the
+   * keyframes only move background-position: no layout, no extra backdrop-filter.
+   */
+  .glass-sheen::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    z-index: -1;
+    background-image: linear-gradient(
+      115deg,
+      transparent 18%,
+      var(--glass-shine) 30%,
+      transparent 42%,
+      transparent 56%,
+      var(--glass-shine) 64%,
+      transparent 74%
+    );
+    background-size: 250% 250%;
+    background-repeat: no-repeat;
+    background-position: 0% 0%;
+    /*
+     * steps(165) per 11s keyframe segment = 15 updates a second. Every update repaints the
+     * whole card and re-runs its backdrop blur, so a continuous 60 Hz sweep over many cards
+     * cost up to half the frame rate; the slow, soft band still reads as smooth at 15 Hz.
+     */
+    animation: glass-flow 22s steps(165) infinite alternate;
+  }
+  /*
+   * While a scrimmed overlay (dialog, modal, sheet) is open, the page's highlights sit under
+   * its blur and would make it re-blur every frame. They're hidden by the scrim anyway, so
+   * they hold still and resume where they were when it closes.
+   */
+  body:has(.bg-scrim) .glass-sheen::after {
+    animation-play-state: paused;
   }
   /* Fluid, slowly moving colour field behind the app. */
   .liquid-backdrop {
@@ -322,23 +478,36 @@
     overflow: hidden;
     background: var(--backdrop-base);
   }
+  /*
+   * The blobs only animate transform, so they move on the compositor without repainting.
+   * No filter: blur() here: on an animating layer it re-runs every frame (it cost more
+   * than half the frame budget). The soft falloff is baked into the gradient instead.
+   */
   .liquid-backdrop .blob {
     position: absolute;
     border-radius: 9999px;
-    filter: blur(70px);
-    opacity: 0.85;
+    opacity: 1;
     will-change: transform;
     animation: liquid-drift 26s ease-in-out infinite alternate;
   }
-  .liquid-backdrop .blob-1 { width: 46vw; height: 46vw; left: -8vw; top: -12vw; background: radial-gradient(circle at 30% 30%, var(--blob-1), transparent 65%); }
-  .liquid-backdrop .blob-2 { width: 52vw; height: 40vw; right: -14vw; top: 8vh; background: radial-gradient(circle at 60% 40%, var(--blob-2), transparent 65%); animation-duration: 32s; animation-delay: -8s; }
-  .liquid-backdrop .blob-3 { width: 38vw; height: 38vw; left: 28vw; bottom: -16vw; background: radial-gradient(circle at 50% 50%, var(--blob-3), transparent 65%); animation-duration: 38s; animation-delay: -14s; }
-  .liquid-backdrop .blob-4 { width: 30vw; height: 30vw; right: 6vw; bottom: -6vw; background: radial-gradient(circle at 50% 50%, var(--blob-4), transparent 65%); animation-duration: 29s; animation-delay: -4s; }
+  .liquid-backdrop .blob-1 { width: 46vw; height: 46vw; left: -8vw; top: -12vw; background: radial-gradient(circle at 30% 30%, var(--blob-1), color-mix(in srgb, var(--blob-1) 45%, transparent) 35%, transparent 70%); }
+  .liquid-backdrop .blob-2 { width: 52vw; height: 40vw; right: -14vw; top: 8vh; background: radial-gradient(circle at 60% 40%, var(--blob-2), color-mix(in srgb, var(--blob-2) 45%, transparent) 35%, transparent 70%); animation-duration: 32s; animation-delay: -8s; }
+  .liquid-backdrop .blob-3 { width: 38vw; height: 38vw; left: 28vw; bottom: -16vw; background: radial-gradient(circle at 50% 50%, var(--blob-3), color-mix(in srgb, var(--blob-3) 45%, transparent) 35%, transparent 70%); animation-duration: 38s; animation-delay: -14s; }
+  /*
+   * Still variant (signed-in app shell): same shapes, no motion. Several backdrop-filter
+   * surfaces sit over it, and a moving backdrop makes every one of them re-blur each frame.
+   * Not promoted to its own layer either, since it never moves.
+   */
+  .liquid-backdrop-still .blob {
+    animation: none;
+    will-change: auto;
+  }
+  .liquid-backdrop .blob-4 { width: 30vw; height: 30vw; right: 6vw; bottom: -6vw; background: radial-gradient(circle at 50% 50%, var(--blob-4), color-mix(in srgb, var(--blob-4) 45%, transparent) 35%, transparent 70%); animation-duration: 29s; animation-delay: -4s; }
+  /* Static film grain, plain alpha (a blend mode here would re-composite every frame). */
   .liquid-backdrop .grain {
     position: absolute;
     inset: 0;
-    opacity: 0.06;
-    mix-blend-mode: overlay;
+    opacity: 0.03;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   }
   .float-slow { animation: glass-float 9s ease-in-out infinite; }
@@ -356,10 +525,64 @@
   50% { transform: translateY(-14px) rotate(calc(var(--tilt, 0deg) + 3deg)); }
 }
 
+@keyframes glass-flow {
+  0% { background-position: 0% 0%; }
+  50% { background-position: 100% 35%; }
+  100% { background-position: 35% 100%; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  /* The glass highlight stays still. */
+  .glass-sheen::after {
+    animation: none;
+  }
+}
+
+/*
+ * Reduce transparency (macOS/iOS accessibility setting) or more contrast: drop the see-through
+ * glass entirely. Surfaces become the opaque --card / --popover (contrast-tested as the
+ * "opaque fallback" stacks), nothing is blurred, and the moving backdrop and sheen are hidden.
+ */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .glass {
+    background-color: var(--card);
+  }
+  .glass-strong,
+  .glass-strong.glass-overlay {
+    background-color: var(--popover);
+  }
+  .glass,
+  .glass-strong {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    /* --border is ~1.2:1 on --card; --input is >= 3:1 on --card and --popover (contrast.test.ts). */
+    border: 1px solid var(--input);
+  }
+  .liquid-backdrop .blob,
+  .liquid-backdrop .grain,
+  .glass-sheen::before,
+  .glass-sheen::after {
+    display: none;
+  }
+}
+
+/*
+ * Forced colours (Windows High Contrast): backgrounds and inset shadows are dropped by the
+ * browser, so the glass edge must be a real 1px border in the system text colour.
+ */
+@media (forced-colors: active) {
+  .glass,
+  .glass-strong {
+    border: 1px solid CanvasText;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .liquid-backdrop {
+    display: none;
   }
 }

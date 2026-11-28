@@ -94,7 +94,7 @@ function CreateLinkDialog({ onClose, onCreated }: { onClose: () => void; onCreat
               </div>
               <p id="link-amount-hint" className="text-xs text-muted-foreground">Leave empty to let customers choose the amount.</p>
             </div>
-            <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 hover:bg-muted/50">
+            <label className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 hover:bg-glass-hover">
               <input type="checkbox" checked={singleUse} onChange={(e) => setSingleUse(e.target.checked)} className="mt-0.5" />
               <span>
                 <span className="block text-sm font-medium">Single use</span>
@@ -208,7 +208,7 @@ export function PaymentLinksPage() {
       />
 
       {error && !data ? (
-        <Card className="shadow-card"><ErrorState message={error} onRetry={reload} /></Card>
+        <Card><ErrorState message={error} onRetry={reload} /></Card>
       ) : (
         <>
           <section aria-label="Totals" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
@@ -218,7 +218,7 @@ export function PaymentLinksPage() {
             <StatCard loading={loading} label="Single-use links" value={formatNumber(links.filter((l) => l.is_single_use).length)} />
           </section>
 
-          <Card className="overflow-hidden shadow-card">
+          <Card className="overflow-hidden">
             <div className="border-b px-5 py-4">
               <h2 className="font-heading text-base font-semibold">Your payment links</h2>
             </div>
@@ -271,7 +271,7 @@ export function PaymentLinksPage() {
                                 <QrCode aria-hidden="true" className="h-4 w-4" />
                               </Button>
                               {isSafeHttpUrl(link.url) && (
-                                <a href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-accent" aria-label={`Open ${link.name} in a new tab`} title="Open link">
+                                <a href={link.url} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 w-8 items-center justify-center rounded-md hover:bg-glass-hover" aria-label={`Open ${link.name} in a new tab`} title="Open link">
                                   <ExternalLink aria-hidden="true" className="h-4 w-4" />
                                 </a>
                               )}

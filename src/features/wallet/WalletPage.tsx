@@ -17,7 +17,7 @@ import { Pagination } from '@/components/shared/Pagination';
 import { CopyButton } from '@/components/shared/CopyButton';
 import { DetailRow, HashRow, PaymentDetailDialog } from '@/features/transactions/TransactionDialogs';
 import { useAsync } from '@/hooks/useAsync';
-import { GlassCoin } from '@/components/brand/GlassArt';
+import { CoinIcon } from '@/components/brand/CoinIcon';
 import * as walletApi from '@/api/wallet';
 import { getErrorMessage } from '@/api/client';
 import type { Invoice, Payment } from '@/types/wallet';
@@ -189,7 +189,7 @@ function SendDialog({ availableSats, onClose, onSent }: { availableSats: number;
           <form onSubmit={handleSubmit} className="contents">
             <DialogBody className="space-y-4">
               {error && <FormError message={error} />}
-              <div role="radiogroup" aria-label="Pay with" className="grid grid-cols-2 gap-2 rounded-lg bg-muted p-1">
+              <div role="radiogroup" aria-label="Pay with" className="grid grid-cols-2 gap-2 rounded-lg bg-glass-control p-1">
                 {([['invoice', 'Invoice', QrCode], ['address', 'Lightning address', Zap]] as const).map(([value, label, Icon]) => (
                   <button
                     key={value}
@@ -197,7 +197,7 @@ function SendDialog({ availableSats, onClose, onSent }: { availableSats: number;
                     role="radio"
                     aria-checked={mode === value}
                     onClick={() => setMode(value)}
-                    className={cn('flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors', mode === value ? 'bg-card text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground')}
+                    className={cn('flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors', mode === value ? 'bg-glass-control-active text-foreground shadow-card ring-1 ring-input' : 'text-muted-foreground hover:text-foreground')}
                   >
                     <Icon aria-hidden="true" className="h-4 w-4" />
                     {label}
@@ -330,7 +330,7 @@ export function WalletPage() {
         }
       />
 
-      {summary.error && !balance && <Card className="shadow-card"><ErrorState message={summary.error} onRetry={summary.reload} /></Card>}
+      {summary.error && !balance && <Card><ErrorState message={summary.error} onRetry={summary.reload} /></Card>}
 
       {frozen && (
         <div role="alert" className="flex items-start gap-3 rounded-xl border border-negative/25 bg-negative-subtle p-4 text-sm text-negative-subtle-foreground">
@@ -351,7 +351,7 @@ export function WalletPage() {
             value={balance ? (usd(balance.available_sats) === null ? formatSats(balance.available_sats) : formatUsd(usd(balance.available_sats))) : '—'}
             hint={balance ? (btcUsd ? formatSats(balance.available_sats) : 'USD rate unavailable') : undefined}
             badge={balance ? <StatusBadge status={balance.status} /> : undefined}
-            art={<GlassCoin kind="btc" size={120} />}
+            art={<CoinIcon kind="btc" size={32} />}
           />
           <StatCard
             loading={summary.loading}
@@ -368,7 +368,7 @@ export function WalletPage() {
         </section>
       )}
 
-      <Card className="overflow-hidden shadow-card">
+      <Card className="overflow-hidden">
         <Tabs value={tab} onValueChange={setTab}>
           <div className="border-b px-5 pt-3">
             <TabsList>
@@ -421,7 +421,7 @@ export function WalletPage() {
               </TableContainer>
             )}
             {invoices.data && invoices.data.total > PAGE_SIZE && (
-              <div className="border-t px-5 py-3">
+              <div className="border-t border-glass-divider px-5 py-3">
                 <Pagination page={invoicePage} totalPages={Math.ceil(invoices.data.total / PAGE_SIZE)} onPageChange={setInvoicePage} totalItems={invoices.data.total} itemLabel="deposits" />
               </div>
             )}
@@ -472,7 +472,7 @@ export function WalletPage() {
               </TableContainer>
             )}
             {payments.data && payments.data.total > PAGE_SIZE && (
-              <div className="border-t px-5 py-3">
+              <div className="border-t border-glass-divider px-5 py-3">
                 <Pagination page={paymentPage} totalPages={Math.ceil(payments.data.total / PAGE_SIZE)} onPageChange={setPaymentPage} totalItems={payments.data.total} itemLabel="payments" />
               </div>
             )}

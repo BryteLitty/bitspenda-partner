@@ -7,9 +7,10 @@ export const buttonVariants = cva(
       variant: {
         default: 'bg-primary text-primary-foreground font-semibold shadow-card hover:opacity-90',
         destructive: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
-        outline: 'border border-border bg-card text-foreground hover:bg-accent hover:text-accent-foreground',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        ghost: 'text-foreground hover:bg-accent hover:text-accent-foreground',
+        // Translucent fills so the glass shows through (tints checked in src/lib/contrast.test.ts).
+        outline: 'border border-border bg-glass-control text-foreground hover:bg-glass-control-active',
+        secondary: 'bg-glass-control-active text-secondary-foreground hover:bg-glass-control',
+        ghost: 'text-foreground hover:bg-glass-hover',
         link: 'text-brand-text underline-offset-4 hover:underline',
       },
       size: {

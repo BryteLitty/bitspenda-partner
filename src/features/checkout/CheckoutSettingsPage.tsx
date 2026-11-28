@@ -703,7 +703,7 @@ export function CheckoutSettingsPage() {
         <PageHeader title="Checkout settings" description="Choose how you get paid for checkout payments." />
         <div className="grid gap-6 lg:grid-cols-2">
           {[0, 1].map((i) => (
-            <Card key={i} className="space-y-4 p-6 shadow-card">
+            <Card key={i} className="space-y-4 p-6">
               <Skeleton className="h-5 w-40" />
               <Skeleton className="h-16 w-full" />
               <Skeleton className="h-16 w-full" />
@@ -717,7 +717,7 @@ export function CheckoutSettingsPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Checkout settings" description="Choose how you get paid for checkout payments." />
-        <Card className="shadow-card"><ErrorState message={loadError} onRetry={loadData} /></Card>
+        <Card><ErrorState message={loadError} onRetry={loadData} /></Card>
       </div>
     );
   }
@@ -727,7 +727,7 @@ export function CheckoutSettingsPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Checkout settings" description="Choose how you get paid for checkout payments." />
-        <Card className="shadow-card">
+        <Card>
           <CardContent className="pt-6 space-y-4">
             <div className="flex items-center gap-3">
               <Globe className="h-5 w-5 text-muted-foreground" />
@@ -791,7 +791,7 @@ export function CheckoutSettingsPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Settlement */}
-        <Card className="self-start overflow-hidden shadow-card lg:col-span-2">
+        <Card className="self-start overflow-hidden lg:col-span-2">
           <SettingsSection
             step={1}
             title="How do you want to be paid?"
@@ -857,7 +857,7 @@ export function CheckoutSettingsPage() {
             ) : countryConfig ? (
               <div className="space-y-5">
                 {countryConfig.hasBank && countryConfig.hasMomo && (
-                  <div className="inline-flex rounded-lg bg-muted p-1" role="group" aria-label="Payout method">
+                  <div className="inline-flex rounded-lg bg-glass-control p-1" role="group" aria-label="Payout method">
                     {([['bank', 'Bank', Building2], ['momo', 'Mobile Money', Smartphone]] as const).map(([value, label, Icon]) => (
                       <button
                         key={value}
@@ -866,7 +866,7 @@ export function CheckoutSettingsPage() {
                         onClick={() => setFiatDestination(value)}
                         className={cn(
                           'flex items-center gap-2 rounded-md px-4 py-1.5 text-sm font-medium transition-colors',
-                          fiatDestination === value ? 'bg-card text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground',
+                          fiatDestination === value ? 'bg-glass-control-active text-foreground shadow-card ring-1 ring-input' : 'text-muted-foreground hover:text-foreground',
                         )}
                       >
                         <Icon aria-hidden="true" className="h-4 w-4" />
@@ -999,7 +999,7 @@ export function CheckoutSettingsPage() {
           </SettingsSection>
 
           {/* Summary + save */}
-          <div className="sticky bottom-0 flex flex-col gap-3 border-t bg-card/95 px-6 py-4 backdrop-blur sm:flex-row sm:items-center">
+          <div className="sticky bottom-0 flex flex-col gap-3 border-t bg-card px-6 py-4 sm:flex-row sm:items-center">
             <div className="min-w-0 flex-1">
               <p className="text-sm text-foreground" aria-live="polite">{settlementSummary}</p>
               {isDirty && <p className="mt-0.5 text-xs font-medium text-warning">You have unsaved changes</p>}
@@ -1013,7 +1013,7 @@ export function CheckoutSettingsPage() {
 
         <div className="space-y-6 self-start">
           {/* Lightning Address */}
-          <Card className="shadow-card">
+          <Card>
             <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
               <div>
                 <h2 className="font-heading text-base font-semibold">Lightning Address</h2>
@@ -1079,7 +1079,7 @@ export function CheckoutSettingsPage() {
           </Card>
 
           {/* Fees explainer */}
-          <Card className="shadow-card">
+          <Card>
             <div className="border-b px-5 py-4">
               <h2 className="font-heading text-base font-semibold">Fees and timing</h2>
             </div>

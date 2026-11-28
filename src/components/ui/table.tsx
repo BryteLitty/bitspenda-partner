@@ -21,17 +21,17 @@ export function TableCaption({ className, hidden, ...props }: React.HTMLAttribut
 }
 
 export function THead({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className={cn('border-b bg-muted/60', className)} {...props} />;
+  return <thead className={cn('border-b border-glass-divider bg-glass-head', className)} {...props} />;
 }
 
 export function TBody({ className, ...props }: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <tbody className={cn('divide-y divide-border', className)} {...props} />;
+  return <tbody className={cn('divide-y divide-glass-divider', className)} {...props} />;
 }
 
 export function Tr({ className, interactive, ...props }: React.HTMLAttributes<HTMLTableRowElement> & { interactive?: boolean }) {
   return (
     <tr
-      className={cn(interactive && 'relative cursor-pointer transition-colors hover:bg-muted/50 focus-within:bg-muted/50', className)}
+      className={cn(interactive && 'relative cursor-pointer transition-colors hover:bg-glass-hover focus-within:bg-glass-hover', className)}
       {...props}
     />
   );
@@ -78,7 +78,7 @@ export function TableSkeletonRows({ rows = 5, cols }: { rows?: number; cols: num
         <tr key={r} aria-hidden="true">
           {Array.from({ length: cols }, (_, c) => (
             <td key={c} className="px-4 py-3">
-              <div className={cn('h-4 animate-pulse rounded bg-muted', c === 0 ? 'w-28' : 'w-20', c === cols - 1 && 'ml-auto')} />
+              <div className={cn('h-4 animate-pulse rounded bg-foreground/10', c === 0 ? 'w-28' : 'w-20', c === cols - 1 && 'ml-auto')} />
             </td>
           ))}
         </tr>

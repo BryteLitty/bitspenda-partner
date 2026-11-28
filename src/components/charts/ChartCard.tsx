@@ -29,12 +29,12 @@ export function ChartCard({ title, description, headline, summary, tableColumns,
   const [asTable, setAsTable] = useState(false);
   const titleId = useId();
   return (
-    <Card className="shadow-card">
-      <div className="flex items-start justify-between gap-3 p-5 pb-2">
+    <Card>
+      <div className="flex items-start justify-between gap-3 p-6 pb-3">
         <div className="min-w-0">
-          <h2 id={titleId} className="text-sm font-medium text-muted-foreground">{title}</h2>
-          {headline && <p className="num mt-1 font-heading text-xl font-semibold text-foreground">{headline}</p>}
-          {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
+          <h2 id={titleId} className="font-heading text-base font-medium text-foreground">{title}</h2>
+          {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+          {headline && <p className="num mt-3 font-heading text-[1.75rem] font-semibold leading-none tracking-tight text-foreground">{headline}</p>}
         </div>
         <Button
           variant="ghost"
@@ -47,7 +47,7 @@ export function ChartCard({ title, description, headline, summary, tableColumns,
           {asTable ? <BarChart3 aria-hidden="true" className="h-4 w-4" /> : <Table2 aria-hidden="true" className="h-4 w-4" />}
         </Button>
       </div>
-      <div className="px-5 pb-5">
+      <div className="px-6 pb-6">
         {loading ? (
           <Skeleton style={{ height }} className="w-full" />
         ) : asTable ? (
@@ -83,21 +83,27 @@ export function ChartCard({ title, description, headline, summary, tableColumns,
   );
 }
 
-/** Shared recharts styling that follows the theme tokens. */
-export const chartTheme = {
-  grid: { stroke: 'var(--border)', strokeDasharray: '3 3', vertical: false },
-  axis: { stroke: 'var(--muted-foreground)', fontSize: 12, tickLine: false, axisLine: false },
-  tooltip: {
-    contentStyle: {
-      background: 'var(--popover)',
-      color: 'var(--popover-foreground)',
-      border: '1px solid var(--border)',
-      borderRadius: 8,
-      boxShadow: 'var(--elevation-overlay)',
-      fontSize: 12,
-    },
-    labelStyle: { color: 'var(--muted-foreground)', marginBottom: 4 },
-    itemStyle: { color: 'var(--popover-foreground)' },
-    cursor: { fill: 'var(--muted)', opacity: 0.6 },
+/** Shared recharts styling that follows the theme tokens (visionOS-like: airy grid, white pill tooltip). */
+const pillTooltip = {
+  contentStyle: {
+    // Tooltip tokens live in index.css and are contrast-tested in src/lib/contrast.test.ts.
+    background: 'var(--tooltip-bg)',
+    color: 'var(--tooltip-foreground)',
+    border: 'none',
+    borderRadius: 14,
+    padding: '8px 12px',
+    boxShadow: 'var(--tooltip-shadow)',
+    fontSize: 12,
   },
+  labelStyle: { color: 'var(--tooltip-muted)', marginBottom: 2 },
+  itemStyle: { color: 'var(--tooltip-foreground)', fontWeight: 600 },
+};
+
+export const chartTheme = {
+  grid: { stroke: 'var(--foreground)', strokeOpacity: 0.07, vertical: true, horizontal: false },
+  axis: { stroke: 'var(--muted-foreground)', fontSize: 12, tickLine: false, axisLine: false },
+  /** Line/area charts: a thin vertical guide follows the pointer. */
+  lineTooltip: { ...pillTooltip, cursor: { stroke: 'var(--foreground)', strokeOpacity: 0.6, strokeWidth: 1 } },
+  /** Bar charts: a soft column highlight. */
+  tooltip: { ...pillTooltip, cursor: { fill: 'var(--foreground)', fillOpacity: 0.05, radius: 12 } },
 } as const;

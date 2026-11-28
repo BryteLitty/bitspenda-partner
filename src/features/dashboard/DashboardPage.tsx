@@ -24,7 +24,7 @@ import { bucketByLocalDay } from '@/lib/time-buckets';
 import { cn } from '@/lib/utils';
 import { CreatePayoutSheet } from './CreatePayoutSheet';
 import { ActionTile } from '@/components/brand/ActionTile';
-import { GlassCoin } from '@/components/brand/GlassArt';
+import { CoinIcon } from '@/components/brand/CoinIcon';
 import { PayoutDetailModal } from './PayoutDetailModal';
 
 type ActivityType = 'payout' | 'deposit' | 'wallet_payment';
@@ -166,7 +166,7 @@ export function DashboardPage() {
         }
       />
 
-      {error && !data && <Card className="shadow-card"><ErrorState message={error} onRetry={reload} /></Card>}
+      {error && !data && <Card><ErrorState message={error} onRetry={reload} /></Card>}
       {error && data && <ErrorState inline title="Couldn't refresh the dashboard" message={error} onRetry={reload} />}
 
       {data?.kybStatus && <KybBanner status={data.kybStatus} />}
@@ -189,7 +189,7 @@ export function DashboardPage() {
               }
               badge={data?.balance && data.balance.status !== 'active' ? <StatusBadge status={data.balance.status} /> : undefined}
               icon={<Wallet />}
-              art={<GlassCoin kind="btc" size={110} />}
+              art={<CoinIcon kind="btc" size={32} />}
             />
             <StatCard
               loading={loading}
@@ -217,9 +217,9 @@ export function DashboardPage() {
           <section aria-labelledby="move-money-title">
             <h2 id="move-money-title" className="mb-3 font-heading text-lg font-semibold">Move money</h2>
             <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
-              <ActionTile title="Send payout" description="Pay out to banks and mobile money" icon={Send} art="send" onClick={() => setShowCreate(true)} />
-              <ActionTile title="Receive BTC" description="Create a Lightning invoice" icon={ArrowDownLeft} art="receive" to="/wallet" />
-              <ActionTile title="Settle to fiat" description="Convert checkout payments automatically" icon={RefreshCw} art="convert" to="/checkout/settings" />
+              <ActionTile title="Send payout" description="Pay out to banks and mobile money" icon={Send} onClick={() => setShowCreate(true)} />
+              <ActionTile title="Receive BTC" description="Create a Lightning invoice" icon={ArrowDownLeft} to="/wallet" />
+              <ActionTile title="Settle to fiat" description="Convert checkout payments automatically" icon={RefreshCw} to="/checkout/settings" />
             </div>
           </section>
 
@@ -248,8 +248,31 @@ export function DashboardPage() {
                   <CartesianGrid {...chartTheme.grid} />
                   <XAxis dataKey="label" {...chartTheme.axis} />
                   <YAxis {...chartTheme.axis} width={56} tickFormatter={(v: number) => formatUsd(v, { compact: true })} />
-                  <Tooltip {...chartTheme.tooltip} formatter={(v) => [formatUsd(Number(v)), 'Volume']} />
-                  <Area type="linear" dataKey="total" stroke="var(--chart-1)" strokeWidth={2} fill="url(#volumeFill)" dot={false} activeDot={{ r: 4 }} />
+                  <Tooltip {...chartTheme.lineTooltip} formatter={(v) => [formatUsd(Number(v)), 'Volume']} />
+                  {/* Glow: a wide, faint stroke under the line. Not a CSS drop-shadow(): the card's
+                      moving highlight repaints it 15 times a second, re-running any filter. */}
+                  <Area
+                    type="monotone"
+                    dataKey="total"
+                    stroke="color-mix(in srgb, var(--brand) 22%, transparent)"
+                    strokeWidth={9}
+                    strokeLinecap="round"
+                    fill="none"
+                    dot={false}
+                    activeDot={false}
+                    tooltipType="none"
+                    legendType="none"
+                    aria-hidden="true"
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="total"
+                    stroke="var(--chart-1)"
+                    strokeWidth={2.5}
+                    fill="url(#volumeFill)"
+                    dot={false}
+                    activeDot={{ r: 5, fill: 'var(--card)', stroke: 'var(--chart-1)', strokeWidth: 2 }}
+                  />
                 </AreaChart>
               </ResponsiveContainer>
             </ChartCard>
@@ -269,13 +292,13 @@ export function DashboardPage() {
                   <XAxis dataKey="label" {...chartTheme.axis} />
                   <YAxis {...chartTheme.axis} width={32} allowDecimals={false} />
                   <Tooltip {...chartTheme.tooltip} formatter={(v) => [formatNumber(Number(v)), 'Payouts']} />
-                  <Bar dataKey="count" fill="var(--chart-2)" radius={[4, 4, 0, 0]} maxBarSize={36} />
+                  <Bar dataKey="count" fill="var(--foreground)" fillOpacity={0.85} radius={[999, 999, 999, 999]} maxBarSize={18} />
                 </BarChart>
               </ResponsiveContainer>
             </ChartCard>
           </section>
 
-          <Card className="overflow-hidden shadow-card">
+          <Card className="overflow-hidden">
             <div className="flex items-center justify-between gap-3 px-5 py-4">
               <div>
                 <h2 className="font-heading text-base font-semibold">Recent activity</h2>
@@ -316,7 +339,7 @@ export function DashboardPage() {
                           <Tr key={`${a.type}-${a.id}`} interactive={!!a.payout}>
                             <Td>
                               <div className="flex items-center gap-3">
-                                <span aria-hidden="true" className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground sm:flex">
+                                <span aria-hidden="true" className="hidden h-7 w-7 shrink-0 items-center justify-center rounded-full bg-glass-control text-muted-foreground sm:flex">
                                   {meta.icon}
                                 </span>
                                 <div className="min-w-0">

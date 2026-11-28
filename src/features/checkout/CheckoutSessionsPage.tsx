@@ -115,7 +115,7 @@ export function CheckoutSessionsPage() {
         </section>
       )}
 
-      <Card className="overflow-hidden shadow-card">
+      <Card className="overflow-hidden">
         <div className="flex flex-col gap-3 border-b px-5 py-4 lg:flex-row lg:items-center">
           <h2 className="font-heading text-base font-semibold lg:mr-auto">Checkout sessions</h2>
           <form onSubmit={applySearch} role="search" className="flex gap-2">
@@ -129,7 +129,7 @@ export function CheckoutSessionsPage() {
             aria-label="Filter by status"
             value={status}
             onChange={(e) => { setStatus(e.target.value as CheckoutSessionStatus | ''); setPage(1); }}
-            className="h-9 rounded-md border border-input bg-card px-3 text-sm"
+            className="h-9 rounded-md border border-input bg-glass-control px-3 text-sm"
           >
             <option value="">All statuses</option>
             {STATUSES.map((v) => <option key={v} value={v}>{statusLabel(v)}</option>)}
@@ -180,7 +180,7 @@ export function CheckoutSessionsPage() {
         )}
 
         {sessions.data && sessions.data.pagination.total_pages > 1 && (
-          <div className="border-t px-5 py-3">
+          <div className="border-t border-glass-divider px-5 py-3">
             <Pagination page={page} totalPages={sessions.data.pagination.total_pages} onPageChange={setPage} totalItems={sessions.data.pagination.total_items} itemLabel="sessions" />
           </div>
         )}

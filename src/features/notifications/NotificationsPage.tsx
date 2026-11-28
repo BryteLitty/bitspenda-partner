@@ -51,7 +51,7 @@ export function NotificationsPage() {
         }
       />
 
-      <Card className="overflow-hidden shadow-card">
+      <Card className="overflow-hidden">
         {error ? (
           <ErrorState message={error} onRetry={reload} />
         ) : loading ? (

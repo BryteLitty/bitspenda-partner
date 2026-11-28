@@ -15,7 +15,7 @@ interface StatCardProps {
   /** Emphasised card (at most one per row): brand accent bar. */
   emphasis?: boolean;
   loading?: boolean;
-  /** Decorative glass artwork shown in the corner (e.g. a coin). */
+  /** Small decorative artwork for the top-right slot (e.g. a coin); replaces the icon and sits beside the badge. */
   art?: React.ReactNode;
   className?: string;
 }
@@ -23,10 +23,21 @@ interface StatCardProps {
 export function StatCard({ label, value, hint, icon, badge, to, emphasis, loading, art, className }: StatCardProps) {
   const body = (
     <>
-      {art && <span aria-hidden="true" className="pointer-events-none absolute -bottom-8 -right-6 opacity-80">{art}</span>}
+      {/* A child, not ::before: .glass-sheen owns ::before, and the fallbacks hide it. */}
+      {emphasis && <span aria-hidden="true" data-emphasis-bar="" className="pointer-events-none absolute inset-y-3 left-0 w-1 rounded-r bg-brand" />}
       <div className="relative flex items-start justify-between gap-2">
         <p className="text-sm font-medium text-muted-foreground">{label}</p>
-        {badge ?? (icon && <span aria-hidden="true" className="text-muted-foreground [&_svg]:h-4 [&_svg]:w-4">{icon}</span>)}
+        {/* The badge and the art show side by side, so the coin doesn't vanish once a status loads. */}
+        {(badge || art || icon) && (
+          <div className="flex shrink-0 items-center gap-2">
+            {badge}
+            {art ? (
+              <span aria-hidden="true" className="-mr-1 -mt-1">{art}</span>
+            ) : (
+              !badge && icon && <span aria-hidden="true" className="text-muted-foreground [&_svg]:h-4 [&_svg]:w-4">{icon}</span>
+            )}
+          </div>
+        )}
       </div>
       {loading ? (
         <>
@@ -42,8 +53,7 @@ export function StatCard({ label, value, hint, icon, badge, to, emphasis, loadin
     </>
   );
   const classes = cn(
-    'glass glass-sheen relative block min-w-0 overflow-hidden rounded-2xl p-4 sm:p-5',
-    emphasis && 'before:absolute before:inset-y-3 before:left-0 before:w-1 before:rounded-r before:bg-brand',
+    'glass glass-sheen relative block min-w-0 overflow-hidden rounded-3xl p-5 sm:p-6',
     to && 'transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-ring',
     className,
   );

@@ -207,13 +207,11 @@ export function LoginPage() {
 
                 {supportsPasskey && (
                   <>
-                    <div className="relative">
-                      <div className="absolute inset-0 flex items-center">
-                        <span className="w-full border-t" />
-                      </div>
-                      <div className="relative flex justify-center text-xs">
-                        <span className="rounded-full px-3 text-muted-foreground backdrop-blur-sm">or</span>
-                      </div>
+                    {/* Two rules either side of the label: no backdrop blur needed to hide a line behind it. */}
+                    <div className="flex items-center gap-3 text-xs">
+                      <span aria-hidden="true" className="flex-1 border-t" />
+                      <span className="text-muted-foreground">or</span>
+                      <span aria-hidden="true" className="flex-1 border-t" />
                     </div>
 
                     <Button

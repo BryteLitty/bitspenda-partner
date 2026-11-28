@@ -201,7 +201,7 @@ export function ReceiptStep({
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Keep waiting</AlertDialogCancel>
-                  <AlertDialogAction onClick={onTryAgain} className="bg-negative hover:bg-negative">
+                  <AlertDialogAction onClick={onTryAgain} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                     Yes, cancel
                   </AlertDialogAction>
                 </AlertDialogFooter>
