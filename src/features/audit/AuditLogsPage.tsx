@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
@@ -9,12 +10,12 @@ import { format } from 'date-fns';
 import { ChevronLeft, ChevronRight, AlertCircle } from 'lucide-react';
 
 const ACTION_STYLES: Record<string, string> = {
-  login: 'bg-green-50 text-green-700',
-  logout: 'bg-gray-100 text-gray-600',
-  login_failed: 'bg-red-50 text-red-700',
-  password_changed: 'bg-blue-50 text-blue-700',
-  mfa_enabled: 'bg-purple-50 text-purple-700',
-  mfa_disabled: 'bg-amber-50 text-amber-700',
+  login: 'bg-positive-subtle text-positive-subtle-foreground',
+  logout: 'bg-muted text-muted-foreground',
+  login_failed: 'bg-negative-subtle text-negative-subtle-foreground',
+  password_changed: 'bg-info-subtle text-info-subtle-foreground',
+  mfa_enabled: 'bg-info-subtle text-info-subtle-foreground',
+  mfa_disabled: 'bg-warning-subtle text-warning-subtle-foreground',
 };
 
 const ACTION_LABELS: Record<string, string> = {
@@ -56,18 +57,15 @@ export function AuditLogsPage() {
   };
 
   const getActionStyle = (action: string) => {
-    return ACTION_STYLES[action] || 'bg-gray-100 text-gray-600';
+    return ACTION_STYLES[action] || 'bg-muted text-muted-foreground';
   };
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Audit Logs</h1>
-        <p className="text-sm text-muted-foreground">Account activity history</p>
-      </div>
+      <PageHeader title="Audit Logs" description="Account activity history" />
 
       {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
         </div>

@@ -30,9 +30,9 @@ export function CopyButton({ value, className = '' }: CopyButtonProps) {
       className={`p-2 bg-background border rounded-md hover:bg-muted transition-colors ${className}`}
     >
       {error ? (
-        <AlertCircle className="h-4 w-4 text-red-500" />
+        <AlertCircle className="h-4 w-4 text-negative" />
       ) : copied ? (
-        <Check className="h-4 w-4 text-green-600" />
+        <Check className="h-4 w-4 text-positive" />
       ) : (
         <Copy className="h-4 w-4 text-muted-foreground" />
       )}

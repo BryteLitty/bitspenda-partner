@@ -1,0 +1,49 @@
+import { humanizeEnum } from './format.ts';
+
+export type Tone = 'positive' | 'negative' | 'warning' | 'info' | 'neutral';
+
+// Every status value the API returns for payouts, invoices, payments, checkout
+// sessions, KYB/KYC and documents. Unknown values fall back to neutral.
+const TONES: Record<string, Tone> = {
+  completed: 'positive',
+  credited: 'positive',
+  paid: 'positive',
+  settled: 'positive',
+  approved: 'positive',
+  active: 'positive',
+  verified: 'positive',
+
+  failed: 'negative',
+  settlement_failed: 'negative',
+  rejected: 'negative',
+  cancelled: 'negative',
+  frozen: 'negative',
+  revoked: 'negative',
+
+  awaiting_payment: 'warning',
+  pending: 'warning',
+  open: 'warning',
+  submitted: 'info',
+  processing: 'info',
+  dispatching: 'info',
+  in_review: 'info',
+
+  quote: 'neutral',
+  created: 'neutral',
+  expired: 'neutral',
+  inactive: 'neutral',
+};
+
+const LABELS: Record<string, string> = {
+  awaiting_payment: 'Awaiting payment',
+  submitted: 'In review',
+};
+
+export function statusTone(status: string | null | undefined): Tone {
+  return (status && TONES[status.toLowerCase()]) || 'neutral';
+}
+
+export function statusLabel(status: string | null | undefined): string {
+  if (!status) return 'Unknown';
+  return LABELS[status.toLowerCase()] ?? humanizeEnum(status);
+}

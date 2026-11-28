@@ -1,3 +1,5 @@
+import { toast } from 'sonner';
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useEffect, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -25,10 +27,6 @@ export function WebhookSettingsPage() {
   const [alertOnFailure, setAlertOnFailure] = useState(false);
   const [savingAlerts, setSavingAlerts] = useState(false);
 
-  useEffect(() => {
-    loadStatus();
-  }, []);
-
   const loadStatus = async () => {
     setLoading(true);
     setError('');
@@ -44,6 +42,10 @@ export function WebhookSettingsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    void loadStatus();
+  }, []);
 
   const handleSaveWebhook = async () => {
     if (!webhookUrl.trim()) {
@@ -80,9 +82,13 @@ export function WebhookSettingsPage() {
   };
 
   const copySecret = () => {
-    navigator.clipboard.writeText(webhookSecret);
-    setCopiedSecret(true);
-    setTimeout(() => setCopiedSecret(false), 2000);
+    navigator.clipboard.writeText(webhookSecret).then(
+      () => {
+        setCopiedSecret(true);
+        setTimeout(() => setCopiedSecret(false), 2000);
+      },
+      () => toast.error("Couldn't copy the signing secret", { description: 'Reveal it and copy it manually.' }),
+    );
   };
 
   if (loading) {
@@ -95,20 +101,17 @@ export function WebhookSettingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Settings</h1>
-        <p className="text-sm text-muted-foreground">Webhooks and notifications</p>
-      </div>
+      <PageHeader title="Settings" description="Webhooks and notifications" />
 
       {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
         </div>
       )}
 
       {success && (
-        <div className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700">
+        <div className="flex items-center gap-2 rounded-lg border border-positive/25 bg-positive-subtle p-3 text-sm text-positive-subtle-foreground">
           <Check className="h-4 w-4 shrink-0" />
           {success}
         </div>
@@ -124,7 +127,7 @@ export function WebhookSettingsPage() {
                 <p className="text-sm text-muted-foreground">Receive payout status updates</p>
               </div>
               {status?.webhook_configured && !webhookSecret && (
-                <span className="text-xs font-medium text-green-600 bg-green-50 px-2 py-1 rounded">Active</span>
+                <span className="text-xs font-medium text-positive bg-positive-subtle px-2 py-1 rounded">Active</span>
               )}
             </div>
 
@@ -140,21 +143,21 @@ export function WebhookSettingsPage() {
             </div>
 
             {webhookSecret && (
-              <div className="space-y-2 p-4 rounded-lg bg-amber-50 border border-amber-200">
-                <p className="text-sm font-medium text-amber-800">Save your webhook secret</p>
-                <p className="text-xs text-amber-700">This won't be shown again.</p>
+              <div className="space-y-2 p-4 rounded-lg bg-warning-subtle border border-warning/25">
+                <p className="text-sm font-medium text-warning-subtle-foreground">Save your webhook secret</p>
+                <p className="text-xs text-warning-subtle-foreground">This won't be shown again.</p>
                 <div className="flex gap-2 mt-2">
                   <Input
                     type={showSecret ? 'text' : 'password'}
                     value={webhookSecret}
                     readOnly
-                    className="font-mono text-sm bg-white"
+                    className="font-mono text-sm bg-card"
                   />
-                  <Button variant="outline" size="icon" onClick={() => setShowSecret(!showSecret)}>
+                  <Button variant="outline" size="icon" onClick={() => setShowSecret(!showSecret)} aria-label={showSecret ? 'Hide signing secret' : 'Show signing secret'} aria-pressed={showSecret}>
                     {showSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </Button>
-                  <Button variant="outline" size="icon" onClick={copySecret}>
-                    {copiedSecret ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
+                  <Button variant="outline" size="icon" onClick={copySecret} aria-label={copiedSecret ? 'Signing secret copied' : 'Copy signing secret'}>
+                    {copiedSecret ? <Check className="h-4 w-4 text-positive" /> : <Copy className="h-4 w-4" />}
                   </Button>
                 </div>
               </div>
@@ -190,7 +193,7 @@ export function WebhookSettingsPage() {
                 type="checkbox"
                 checked={alertOnFailure}
                 onChange={(e) => setAlertOnFailure(e.target.checked)}
-                className="h-4 w-4 rounded border-gray-300"
+                className="h-4 w-4 rounded border-border"
               />
               <div>
                 <span className="text-sm font-medium">Alert on failures</span>

@@ -1,173 +1,89 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type APIRequestContext } from '@playwright/test';
+import { MOCK_API_URL } from './mock-api/fixtures.mjs';
 
-// Skip auth dependency for manual testing
-test.describe('Checkout Settings Page', () => {
-  test.beforeEach(async ({ page }) => {
-    // Navigate to dashboard first (using stored auth state)
-    await page.goto('/');
+async function mockState(request: APIRequestContext, state: Record<string, unknown>) {
+  await request.post(`${MOCK_API_URL}/__mock/reset`);
+  if (Object.keys(state).length) await request.post(`${MOCK_API_URL}/__mock/state`, { data: state });
+}
 
-    // If we hit the login page, skip the test
-    const isLoginPage = await page.getByText('Welcome back').isVisible({ timeout: 2000 }).catch(() => false);
-    if (isLoginPage) {
-      test.skip(true, 'Not logged in - run auth setup first or login manually');
+async function lastSettingsUpdate(request: APIRequestContext) {
+  const log: { method: string; path: string; body: Record<string, unknown> }[] = await (await request.get(`${MOCK_API_URL}/__mock/requests`)).json();
+  return log.filter((r) => r.method === 'PUT' && r.path === '/tenant/checkout/settings').at(-1)?.body;
+}
+
+test.describe('Checkout settings (Ghana)', () => {
+  test.beforeEach(async ({ page, request }) => {
+    await mockState(request, {});
+    await page.goto('/checkout/settings');
+    await expect(page.getByRole('heading', { name: 'Checkout settings' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'How do you want to be paid?' })).toBeVisible();
+  });
+
+  test('shows both settlement modes with their fees', async ({ page }) => {
+    const bitcoin = page.getByRole('radio', { name: /Keep as Bitcoin/ });
+    const fiat = page.getByRole('radio', { name: /Convert to GHS/ });
+    await expect(bitcoin).toHaveAttribute('aria-checked', 'true');
+    await expect(bitcoin).toContainText('0% fees');
+    await expect(fiat).toContainText('1.5% fee');
+    await fiat.click();
+    await expect(fiat).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByText('You have unsaved changes')).toBeVisible();
+  });
+
+  test('offers bank and mobile money destinations and timing for fiat', async ({ page }) => {
+    await page.getByRole('radio', { name: /Convert to GHS/ }).click();
+    await expect(page.getByRole('button', { name: 'Bank', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Mobile Money', exact: true })).toBeVisible();
+    for (const t of ['instant', 'daily', 'weekly']) {
+      await expect(page.getByRole('button', { name: new RegExp(t, 'i') })).toBeVisible();
     }
-
-    // Wait for dashboard to load, then navigate via sidebar
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible({ timeout: 10000 });
-
-    // Click on "Checkout Settings" in the sidebar
-    await page.getByRole('link', { name: 'Checkout Settings' }).click();
-
-    // Wait for the page to fully load - settlement options should be visible
-    await expect(page.getByText('Settlement Method')).toBeVisible({ timeout: 15000 });
   });
 
-  test('page loads with settlement method options', async ({ page }) => {
-    // Check both settlement mode options are visible
-    await expect(page.getByText('Keep as Bitcoin')).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText(/Convert to/)).toBeVisible();
-  });
-
-  test('can switch between Lightning and Fiat settlement modes', async ({ page }) => {
-    // Click on "Keep as Bitcoin" option
-    await page.getByText('Keep as Bitcoin').click();
-
-    // Verify Lightning mode is selected (should show 0% fees)
-    await expect(page.getByText('0% fees')).toBeVisible();
-
-    // Click on "Convert to" option (fiat)
-    await page.getByText(/Convert to/).click();
-
-    // Verify Fiat mode shows fee
-    await expect(page.getByText(/1\.5% fee/)).toBeVisible();
-  });
-
-  test('shows bank and mobile money options for fiat settlement', async ({ page }) => {
-    // Select fiat settlement
-    await page.getByText(/Convert to/).click();
-
-    // Check for bank account option
-    await expect(page.getByRole('button', { name: /Bank Account/i })).toBeVisible();
-
-    // Check for mobile money option
-    await expect(page.getByRole('button', { name: /Mobile Money/i })).toBeVisible();
-  });
-
-  test('can select bank and enter account details', async ({ page }) => {
-    // Select fiat settlement
-    await page.getByText(/Convert to/).click();
-
-    // Select bank account option
-    await page.getByRole('button', { name: /Bank Account/i }).click();
-
-    // Check bank details form appears
-    await expect(page.getByText('Bank Account Details')).toBeVisible();
-    // Account number input should be visible (uses placeholder)
-    await expect(page.getByPlaceholder(/\d{10,}/)).toBeVisible();
-  });
-
-  test('bank selector can be opened and shows available banks', async ({ page }) => {
-    // Select fiat settlement
-    await page.getByText(/Convert to/).click();
-
-    // Select bank account option
-    await page.getByRole('button', { name: /Bank Account/i }).click();
-
-    // Wait for bank details form
-    await expect(page.getByText('Bank Account Details')).toBeVisible();
-
-    // Wait a moment for the form to stabilize
-    await page.waitForTimeout(500);
-
-    // Find and click the bank selector dropdown
-    // It shows a bank name like "ZENITH BANK GHANA LTD" or "Select a bank..."
-    // The dropdown is inside the Bank Account Details section, NOT the "Bank Account" button
-    const bankDropdown = page.locator('.relative button').filter({ hasText: /(Select a bank|ZENITH|GHANA|BANK)/i }).first();
-    await expect(bankDropdown).toBeVisible();
-    await bankDropdown.click();
-
-    // Verify the dropdown opens and shows search box
-    await expect(page.getByPlaceholder('Search banks...')).toBeVisible({ timeout: 3000 });
-
-    // Verify banks are available in the list
-    await expect(page.getByText(/banks available/)).toBeVisible();
-  });
-
-  test('Ghana bank account shows verification UI', async ({ page }) => {
-    // Select fiat settlement
-    await page.getByText(/Convert to/).click();
-
-    // Select bank account
-    await page.getByRole('button', { name: /Bank Account/i }).click();
-
-    // Wait for the bank selector to be visible
-    await expect(page.getByText('Bank Account Details')).toBeVisible();
-
-    // Check that bank selector and account number input are visible
-    await expect(page.getByText('Bank', { exact: true })).toBeVisible();
-    await expect(page.getByPlaceholder(/\d{10,}/)).toBeVisible();
-
-    // Check that "Save Settlement Settings" button exists
-    const saveButton = page.getByRole('button', { name: /Save Settlement Settings/i });
-    await expect(saveButton).toBeVisible();
-  });
-
-  test('shows settlement timing options', async ({ page }) => {
-    // Select fiat settlement to see timing options
-    await page.getByText(/Convert to/).click();
-
-    // Check timing options
-    await expect(page.getByText('Settlement Timing')).toBeVisible();
-    await expect(page.getByText('Instant')).toBeVisible();
-    await expect(page.getByText('Daily')).toBeVisible();
-    await expect(page.getByText('Weekly')).toBeVisible();
-  });
-
-  test('Lightning Address section is visible', async ({ page }) => {
-    // Check Lightning Address section header
+  test('shows the Lightning Address section', async ({ page }) => {
     await expect(page.getByRole('heading', { name: 'Lightning Address' })).toBeVisible();
   });
 });
 
-test.describe('Checkout Settings - Mobile Money', () => {
-  test.beforeEach(async ({ page }) => {
-    // Navigate to dashboard first (using stored auth state)
-    await page.goto('/');
+test('Kenya: saving mobile money sends a momo split (R7)', async ({ page, request }) => {
+  await mockState(request, { country: 'KE' });
+  await page.goto('/checkout/settings');
+  await page.getByRole('radio', { name: /Convert to KES/ }).click();
+  // No bank/MoMo toggle in Kenya: the MoMo form shows directly.
+  await expect(page.getByRole('button', { name: 'Bank', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: /Select provider/ }).click();
+  await page.getByRole('button', { name: 'M-Pesa' }).click();
+  await page.getByLabel('Mobile money number').fill('0712345678');
+  await page.getByRole('button', { name: 'Save Settings' }).click();
 
-    const isLoginPage = await page.getByText('Welcome back').isVisible({ timeout: 2000 }).catch(() => false);
-    if (isLoginPage) {
-      test.skip(true, 'Not logged in');
-    }
+  await expect.poll(() => lastSettingsUpdate(request)).toBeTruthy();
+  const body = await lastSettingsUpdate(request);
+  expect(body?.momo_provider).toBe('mpesa');
+  expect(body?.momo_number).toBe('0712345678');
+  expect(body?.bank_code).toBeUndefined();
+  expect((body?.settlement_config as { splits: { destination: string }[] }).splits[0].destination).toBe('momo');
+});
 
-    // Wait for dashboard to load, then navigate via sidebar
-    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible({ timeout: 10000 });
-
-    // Click on "Checkout Settings" in the sidebar
-    await page.getByRole('link', { name: 'Checkout Settings' }).click();
-
-    // Wait for the page to fully load
-    await expect(page.getByText('Settlement Method')).toBeVisible({ timeout: 15000 });
+test('removing a bank account sends explicit empty values (R8)', async ({ page, request }) => {
+  await mockState(request, {
+    checkoutOverrides: {
+      settlement_mode: 'fiat',
+      fiat_currency: 'GHS',
+      bank_code: 'GH002',
+      account_number: '0152680820',
+      account_name: 'TEST ACCOUNT HOLDER',
+      settlement_config: { splits: [{ destination: 'bank', percentage: 1 }], timing: 'instant', min_payout_sats: 0 },
+    },
   });
+  await page.goto('/checkout/settings');
+  await expect(page.getByText('TEST ACCOUNT HOLDER')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('radio', { name: 'Password' }).click();
+  await dialog.getByLabel('Password').fill('anything');
+  await dialog.getByRole('button', { name: /Verify/ }).click();
 
-  test('can select mobile money option', async ({ page }) => {
-    // Select fiat settlement
-    await page.getByText(/Convert to/).click();
-
-    // Select mobile money
-    await page.getByText('Mobile Money').click();
-
-    // Check mobile money form appears
-    await expect(page.getByText('Mobile Money Details')).toBeVisible();
-  });
-
-  test('shows MoMo provider dropdown', async ({ page }) => {
-    // Select fiat settlement
-    await page.getByText(/Convert to/).click();
-
-    // Select mobile money
-    await page.getByText('Mobile Money').click();
-
-    // Check provider selector is visible
-    await expect(page.getByText('Provider', { exact: true })).toBeVisible();
-  });
+  await expect.poll(() => lastSettingsUpdate(request)).toBeTruthy();
+  const body = await lastSettingsUpdate(request);
+  expect(body).toMatchObject({ bank_code: '', account_number: '' });
+  await expect(page.getByText('Bank account removed')).toBeVisible();
 });

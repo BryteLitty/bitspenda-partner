@@ -33,10 +33,6 @@ export function ProfilePage() {
 
   const [editingProfile, setEditingProfile] = useState(false);
 
-  useEffect(() => {
-    loadProfile();
-  }, []);
-
   const loadProfile = async () => {
     setLoading(true);
     try {
@@ -53,6 +49,10 @@ export function ProfilePage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    void loadProfile();
+  }, []);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -140,7 +140,7 @@ export function ProfilePage() {
       </div>
 
       {profileSuccess && (
-        <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 p-3 text-sm text-green-700">
+        <div className="flex items-center gap-2 rounded-lg bg-positive-subtle border border-positive/25 p-3 text-sm text-positive-subtle-foreground">
           <Check className="h-4 w-4" />
           {profileSuccess}
         </div>
@@ -151,7 +151,7 @@ export function ProfilePage() {
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-4">
-              <div className="h-16 w-16 rounded-full bg-gradient-to-br from-[#F7931A] to-[#974F23] flex items-center justify-center text-white text-xl font-bold shrink-0">
+              <div className="h-16 w-16 rounded-full bg-primary flex items-center justify-center text-primary-foreground text-xl font-bold shrink-0">
                 {getInitials(tenantName)}
               </div>
               <div className="flex-1 min-w-0">
@@ -162,7 +162,7 @@ export function ProfilePage() {
                 )}
               </div>
               <span className={`shrink-0 inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                admin?.is_active ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'
+                admin?.is_active ? 'bg-positive-subtle text-positive-subtle-foreground' : 'bg-negative-subtle text-negative-subtle-foreground'
               }`}>
                 {admin?.is_active ? 'Active' : 'Inactive'}
               </span>
@@ -215,7 +215,7 @@ export function ProfilePage() {
               {editingProfile ? (
                 <form onSubmit={handleSaveProfile} className="space-y-4">
                   {profileError && (
-                    <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                    <div className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
                       <AlertCircle className="h-4 w-4 shrink-0" />
                       {profileError}
                     </div>
@@ -301,13 +301,13 @@ export function ProfilePage() {
 
             <form onSubmit={handleChangePassword}>
               {passwordError && (
-                <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 mb-4">
+                <div className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground mb-4">
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   {passwordError}
                 </div>
               )}
               {passwordSuccess && (
-                <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 p-3 text-sm text-green-700 mb-4">
+                <div className="flex items-center gap-2 rounded-lg bg-positive-subtle border border-positive/25 p-3 text-sm text-positive-subtle-foreground mb-4">
                   <Check className="h-4 w-4" />
                   {passwordSuccess}
                 </div>

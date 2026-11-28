@@ -1,20 +1,9 @@
 import * as React from 'react';
+import * as TabsPrimitive from '@radix-ui/react-tabs';
 import { cn } from '@/lib/utils';
 
-interface TabsContextValue {
-  value: string;
-  onValueChange: (value: string) => void;
-}
-
-const TabsContext = React.createContext<TabsContextValue | undefined>(undefined);
-
-function useTabs() {
-  const context = React.useContext(TabsContext);
-  if (!context) {
-    throw new Error('Tabs components must be used within a Tabs provider');
-  }
-  return context;
-}
+// Radix Tabs: tablist/tab/tabpanel roles, arrow-key navigation, and linked ids.
+// The API (value/onValueChange) matches the previous in-house component.
 
 interface TabsProps {
   value: string;
@@ -25,28 +14,14 @@ interface TabsProps {
 
 export function Tabs({ value, onValueChange, children, className }: TabsProps) {
   return (
-    <TabsContext.Provider value={{ value, onValueChange }}>
-      <div className={className}>{children}</div>
-    </TabsContext.Provider>
-  );
-}
-
-interface TabsListProps {
-  children: React.ReactNode;
-  className?: string;
-}
-
-export function TabsList({ children, className }: TabsListProps) {
-  return (
-    <div
-      className={cn(
-        'inline-flex h-10 items-center justify-center rounded-md bg-muted p-1 text-muted-foreground',
-        className
-      )}
-    >
+    <TabsPrimitive.Root value={value} onValueChange={onValueChange} className={className}>
       {children}
-    </div>
+    </TabsPrimitive.Root>
   );
+}
+
+export function TabsList({ children, className }: { children: React.ReactNode; className?: string }) {
+  return <TabsPrimitive.List className={cn('-mb-px flex items-center gap-4 overflow-x-auto', className)}>{children}</TabsPrimitive.List>;
 }
 
 interface TabsTriggerProps {
@@ -57,51 +32,24 @@ interface TabsTriggerProps {
 }
 
 export function TabsTrigger({ value, children, className, disabled }: TabsTriggerProps) {
-  const { value: selectedValue, onValueChange } = useTabs();
-  const isActive = selectedValue === value;
-
   return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={isActive}
+    <TabsPrimitive.Trigger
+      value={value}
       disabled={disabled}
-      onClick={() => onValueChange(value)}
       className={cn(
-        'inline-flex items-center justify-center whitespace-nowrap rounded-sm px-3 py-1.5 text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
-        isActive
-          ? 'bg-background text-foreground shadow-sm'
-          : 'hover:bg-background/50 hover:text-foreground',
-        className
+        'num inline-flex items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-1 pb-2.5 pt-1 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-brand data-[state=active]:text-foreground',
+        className,
       )}
     >
       {children}
-    </button>
+    </TabsPrimitive.Trigger>
   );
 }
 
-interface TabsContentProps {
-  value: string;
-  children: React.ReactNode;
-  className?: string;
-}
-
-export function TabsContent({ value, children, className }: TabsContentProps) {
-  const { value: selectedValue } = useTabs();
-
-  if (selectedValue !== value) {
-    return null;
-  }
-
+export function TabsContent({ value, children, className }: { value: string; children: React.ReactNode; className?: string }) {
   return (
-    <div
-      role="tabpanel"
-      className={cn(
-        'mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-        className
-      )}
-    >
+    <TabsPrimitive.Content value={value} className={cn('mt-4 focus-visible:outline-none', className)}>
       {children}
-    </div>
+    </TabsPrimitive.Content>
   );
 }

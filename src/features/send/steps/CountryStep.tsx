@@ -25,8 +25,8 @@ export function CountryStep({ selectedCountry, onSelect }: CountryStepProps) {
             className={cn(
               'flex items-center gap-3 p-4 border rounded-xl text-left transition-all hover:shadow-md',
               selectedCountry.code === country.code
-                ? 'border-[#F7931A] bg-[#F7931A]/5 ring-1 ring-[#F7931A]'
-                : 'border-input hover:border-[#F7931A]/50'
+                ? 'border-primary bg-brand-subtle ring-1 ring-ring'
+                : 'border-input hover:border-primary/50'
             )}
           >
             <span className="text-3xl">{country.flag}</span>

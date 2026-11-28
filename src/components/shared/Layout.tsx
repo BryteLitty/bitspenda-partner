@@ -1,16 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
-import { useAuthStore } from '@/stores/authStore';
-import * as authApi from '@/api/auth';
-import * as payoutsApi from '@/api/payouts';
-import type { TenantStatus } from '@/types/payout';
+import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
   LayoutDashboard,
   LogOut,
   KeyRound,
   Key,
-  CreditCard,
+  ArrowLeftRight,
   Webhook,
   Wallet,
   ShoppingCart,
@@ -19,19 +15,81 @@ import {
   Shield,
   FileText,
   UserCircle,
-  ChevronLeft,
-  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   Menu,
+  X,
+  Bell,
+  BadgeCheck,
+  Moon,
+  Sun,
+  ChevronDown,
+  type LucideIcon,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useAuthStore } from '@/stores/authStore';
+import * as authApi from '@/api/auth';
+import * as payoutsApi from '@/api/payouts';
+import * as messagingApi from '@/api/messaging';
+import type { TenantStatus } from '@/types/payout';
+import type { PlatformMessage } from '@/types/messaging';
+import { PlatformBanner } from './PlatformBanner';
+import { ErrorBoundary } from './ErrorBoundary';
+import { NotificationCenter } from '@/features/notifications/NotificationCenter';
+import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 interface LayoutProps {
   children: React.ReactNode;
 }
 
+interface NavItem {
+  name: string;
+  href: string;
+  icon: LucideIcon;
+}
+
+const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
+  {
+    title: 'Overview',
+    items: [
+      { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+      { name: 'Transactions', href: '/payouts', icon: ArrowLeftRight },
+      { name: 'Wallet', href: '/wallet', icon: Wallet },
+    ],
+  },
+  {
+    title: 'Checkout',
+    items: [
+      { name: 'Payments', href: '/checkout/sessions', icon: ShoppingCart },
+      { name: 'Payment Links', href: '/checkout/links', icon: Link2 },
+      { name: 'Checkout Settings', href: '/checkout/settings', icon: Settings },
+    ],
+  },
+  {
+    title: 'Developers',
+    items: [
+      { name: 'API Keys', href: '/api-keys', icon: Key },
+      { name: 'Webhooks', href: '/settings/webhook', icon: Webhook },
+    ],
+  },
+  {
+    title: 'Account',
+    items: [
+      { name: 'Account', href: '/account', icon: UserCircle },
+      { name: 'Verification', href: '/kyb', icon: BadgeCheck },
+      { name: 'Notifications', href: '/notifications', icon: Bell },
+      { name: 'Security', href: '/security', icon: KeyRound },
+      { name: 'Sessions', href: '/sessions', icon: Shield },
+      { name: 'Audit Logs', href: '/audit-logs', icon: FileText },
+    ],
+  },
+];
+
+const ALL_NAV_ITEMS = NAV_SECTIONS.flatMap((s) => s.items);
 const SIDEBAR_COLLAPSED_KEY = 'sidebar-collapsed';
 
-// Safe localStorage helpers
 function safeGetItem(key: string): string | null {
   try {
     return localStorage.getItem(key);
@@ -48,195 +106,255 @@ function safeSetItem(key: string, value: string): void {
   }
 }
 
+function isActivePath(pathname: string, href: string) {
+  return pathname === href || (href !== '/dashboard' && pathname.startsWith(`${href}/`));
+}
+
+function NavLinks({ pathname, collapsed }: { pathname: string; collapsed: boolean }) {
+  return (
+    <div className="space-y-5">
+      {NAV_SECTIONS.map((section) => (
+        <div key={section.title}>
+          {collapsed ? (
+            <div className="mx-3 mb-2 border-t" aria-hidden="true" />
+          ) : (
+            <p className="mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{section.title}</p>
+          )}
+          <ul className="space-y-0.5">
+            {section.items.map((item) => {
+              const active = isActivePath(pathname, item.href);
+              return (
+                <li key={item.href}>
+                  <Link
+                    to={item.href}
+                    title={collapsed ? item.name : undefined}
+                    aria-label={collapsed ? item.name : undefined}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'group relative flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                      active ? 'bg-primary text-primary-foreground shadow-card' : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                      collapsed && 'justify-center px-2',
+                    )}
+                  >
+                    <item.icon aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    {!collapsed && <span className="truncate">{item.name}</span>}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Brand({ collapsed }: { collapsed?: boolean }) {
+  return (
+    <Link to="/dashboard" className={cn('flex items-center gap-2.5', collapsed && 'justify-center')} aria-label="BitSpenda Partner, go to dashboard">
+      <img src="/logo.png" alt="" className="h-7 w-7 shrink-0 object-contain" />
+      {!collapsed && (
+        <span className="truncate font-heading text-sm font-semibold">
+          BitSpenda <span className="font-normal text-muted-foreground">Partner</span>
+        </span>
+      )}
+    </Link>
+  );
+}
+
 export function Layout({ children }: LayoutProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { admin, logout, refreshToken } = useAuthStore();
+  const { admin, setAdmin, logout, refreshToken } = useAuthStore();
+  const { resolved: theme, toggle: toggleTheme } = useTheme();
   const [tenant, setTenant] = useState<TenantStatus | null>(null);
-  const [collapsed, setCollapsed] = useState(() => {
-    const saved = safeGetItem(SIDEBAR_COLLAPSED_KEY);
-    return saved === 'true';
-  });
+  const [banners, setBanners] = useState<PlatformMessage[]>([]);
+  const [collapsed, setCollapsed] = useState(() => safeGetItem(SIDEBAR_COLLAPSED_KEY) === 'true');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   useEffect(() => {
     payoutsApi.getTenantStatus().then(setTenant).catch(() => {});
   }, []);
 
+  // The admin profile backs the header and account pages on every route, not just the dashboard.
   useEffect(() => {
-    safeSetItem(SIDEBAR_COLLAPSED_KEY, String(collapsed));
-  }, [collapsed]);
+    if (!admin) authApi.getProfile().then(setAdmin).catch(() => {});
+  }, [admin, setAdmin]);
 
-  // Close mobile menu on route change
   useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [location.pathname]);
+    messagingApi.getBanners().then(setBanners).catch(() => {});
+  }, []);
+
+  const handleDismissBanner = useCallback(async (id: string) => {
+    try {
+      await messagingApi.dismissBanner(id);
+      setBanners((prev) => prev.filter((b) => b.id !== id));
+    } catch {
+      // Ignore errors
+    }
+  }, []);
+
+  const toggleCollapsed = () => {
+    setCollapsed((c) => {
+      safeSetItem(SIDEBAR_COLLAPSED_KEY, String(!c));
+      return !c;
+    });
+  };
 
   const handleLogout = async () => {
+    // Read the current token at click time: it may have been rotated by a silent refresh.
+    const token = useAuthStore.getState().refreshToken ?? refreshToken;
     try {
-      if (refreshToken) {
-        await authApi.logout(refreshToken);
-      }
+      if (token) await authApi.logout(token);
+    } catch {
+      // The local session ends regardless; the server token expires on its own.
     } finally {
       logout();
       navigate('/login');
     }
   };
 
-  const navigation = [
-    { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-    { name: 'Wallet', href: '/wallet', icon: Wallet },
-    { name: 'Payments', href: '/checkout/sessions', icon: ShoppingCart },
-    { name: 'Payment Links', href: '/checkout/links', icon: Link2 },
-    { name: 'Checkout Settings', href: '/checkout/settings', icon: Settings },
-    { name: 'Transactions', href: '/payouts', icon: CreditCard },
-    { name: 'API Keys', href: '/api-keys', icon: Key },
-    { name: 'Webhooks', href: '/settings/webhook', icon: Webhook },
-    { name: 'Account', href: '/account', icon: UserCircle },
-    { name: 'Security', href: '/security', icon: KeyRound },
-    { name: 'Sessions', href: '/sessions', icon: Shield },
-    { name: 'Audit Logs', href: '/audit-logs', icon: FileText },
-  ];
-
-  const NavLinks = () => (
-    <>
-      {navigation.map((item) => {
-        const isActive = location.pathname === item.href ||
-          (item.href !== '/dashboard' && location.pathname.startsWith(item.href));
-        return (
-          <Link
-            key={item.name}
-            to={item.href}
-            title={collapsed ? item.name : undefined}
-            className={cn(
-              'flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
-              isActive
-                ? 'bg-gradient-to-r from-[#F7931A] to-[#974F23] text-white'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-              collapsed && 'justify-center px-2'
-            )}
-          >
-            <item.icon className="h-4 w-4 shrink-0" />
-            {!collapsed && <span className="truncate">{item.name}</span>}
-          </Link>
-        );
-      })}
-    </>
-  );
+  const displayName =
+    admin?.first_name || admin?.last_name ? `${admin.first_name || ''} ${admin.last_name || ''}`.trim() : admin?.email || '';
+  const initials = (displayName || '?')
+    .split(/[\s@.]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase())
+    .join('');
+  const currentPage = ALL_NAV_ITEMS.find((i) => isActivePath(location.pathname, i.href))?.name;
 
   return (
-    <div className="flex min-h-screen">
-      {/* Mobile menu overlay */}
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-40 bg-black/50 lg:hidden"
-          onClick={() => setMobileMenuOpen(false)}
-        />
-      )}
+    <div className="min-h-screen bg-background">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow-overlay">
+        Skip to content
+      </a>
 
-      {/* Sidebar */}
+      {/* Desktop sidebar */}
       <aside
+        aria-label="Main navigation"
         className={cn(
-          'fixed inset-y-0 left-0 z-50 border-r bg-card transition-all duration-300',
-          collapsed ? 'w-16' : 'w-56',
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+          'fixed inset-y-0 left-0 z-40 hidden flex-col border-r bg-card transition-[width] duration-200 lg:flex',
+          collapsed ? 'w-16' : 'w-60',
         )}
       >
-        <div className="flex h-full flex-col">
-          {/* Logo */}
-          <div className={cn(
-            'flex h-14 items-center border-b px-3',
-            collapsed ? 'justify-center' : 'gap-2'
-          )}>
-            <img src="/logo.png" alt="BitSpenda" className="h-7 w-7 object-contain shrink-0" />
-            {!collapsed && (
-              <span className="font-bold text-sm truncate">BitSpenda Partner</span>
-            )}
-          </div>
-
-          {/* Navigation */}
-          <nav className="flex-1 space-y-1 p-2 overflow-y-auto">
-            <NavLinks />
-          </nav>
-
-          {/* User info and logout */}
-          <div className="border-t p-2">
-            {!collapsed && (
-              <div className="mb-2 px-2 truncate text-xs">
-                <div className="font-medium truncate">{tenant?.name || 'Loading...'}</div>
-                <div className="text-muted-foreground truncate">
-                  {admin?.first_name || admin?.last_name
-                    ? `${admin.first_name || ''} ${admin.last_name || ''}`.trim()
-                    : admin?.email || 'Partner'}
-                </div>
-              </div>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              className={cn(
-                'w-full hover:bg-red-50 hover:text-red-600 hover:border-red-200',
-                collapsed && 'px-2'
-              )}
-              onClick={handleLogout}
-              title={collapsed ? 'Sign Out' : undefined}
-            >
-              <LogOut className={cn('h-4 w-4', !collapsed && 'mr-2')} />
-              {!collapsed && 'Sign Out'}
-            </Button>
-          </div>
-
-          {/* Collapse toggle */}
-          <div className="border-t p-2 hidden lg:block">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="w-full"
-              onClick={() => setCollapsed(!collapsed)}
-            >
-              {collapsed ? (
-                <ChevronRight className="h-4 w-4" />
-              ) : (
-                <>
-                  <ChevronLeft className="h-4 w-4 mr-2" />
-                  Collapse
-                </>
-              )}
-            </Button>
-          </div>
+        <div className={cn('flex h-14 items-center border-b', collapsed ? 'justify-center px-2' : 'px-4')}>
+          <Brand collapsed={collapsed} />
+        </div>
+        <nav className="flex-1 overflow-y-auto px-2 py-4">
+          <NavLinks pathname={location.pathname} collapsed={collapsed} />
+        </nav>
+        <div className="border-t p-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn('w-full text-muted-foreground', collapsed ? 'justify-center px-2' : 'justify-start')}
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
+          >
+            {collapsed ? <ChevronsRight aria-hidden="true" className="h-4 w-4" /> : <ChevronsLeft aria-hidden="true" className="h-4 w-4" />}
+            {!collapsed && 'Collapse'}
+          </Button>
         </div>
       </aside>
 
-      {/* Main content */}
-      <div className={cn(
-        'flex-1 flex flex-col h-screen overflow-hidden transition-all duration-300',
-        collapsed ? 'lg:ml-16' : 'lg:ml-56'
-      )}>
-        {/* Header */}
-        <header className="shrink-0 h-14 border-b bg-background">
-          <div className="flex h-full items-center justify-between px-4">
-            <div className="flex items-center gap-3">
-              {/* Mobile menu button */}
+      {/* Mobile navigation drawer (Radix dialog: focus trap, Escape, focus return) */}
+      <DialogPrimitive.Root open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
+        <DialogPrimitive.Portal>
+          <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 lg:hidden" />
+          <DialogPrimitive.Content className="fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r bg-card shadow-overlay focus:outline-none lg:hidden">
+            <DialogPrimitive.Title className="sr-only">Navigation</DialogPrimitive.Title>
+            <div className="flex h-14 items-center justify-between border-b px-4">
+              <Brand />
+              <DialogPrimitive.Close asChild>
+                <Button variant="ghost" size="icon-sm" aria-label="Close navigation">
+                  <X aria-hidden="true" className="h-4 w-4" />
+                </Button>
+              </DialogPrimitive.Close>
+            </div>
+            <nav className="flex-1 overflow-y-auto px-2 py-4" aria-label="Main navigation" onClick={(e) => {
+              if ((e.target as HTMLElement).closest('a')) setMobileMenuOpen(false);
+            }}>
+              <NavLinks pathname={location.pathname} collapsed={false} />
+            </nav>
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      </DialogPrimitive.Root>
+
+      <div className={cn('flex min-h-screen flex-col transition-[padding] duration-200', collapsed ? 'lg:pl-16' : 'lg:pl-60')}>
+        <header className="sticky top-0 z-30 border-b bg-card/90 backdrop-blur supports-[backdrop-filter]:bg-card/75">
+          <div className="flex h-14 items-center gap-3 px-4 lg:px-8">
+            <Button variant="ghost" size="icon" className="-ml-2 lg:hidden" onClick={() => setMobileMenuOpen(true)} aria-label="Open navigation">
+              <Menu aria-hidden="true" className="h-5 w-5" />
+            </Button>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-foreground">{tenant?.name ?? ' '}</p>
+              {currentPage && <p className="truncate text-xs text-muted-foreground lg:hidden">{currentPage}</p>}
+            </div>
+            <div className="flex items-center gap-1">
               <Button
                 variant="ghost"
-                size="sm"
-                className="lg:hidden"
-                onClick={() => setMobileMenuOpen(true)}
+                size="icon"
+                onClick={toggleTheme}
+                aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                title={theme === 'dark' ? 'Light theme' : 'Dark theme'}
               >
-                <Menu className="h-5 w-5" />
+                {theme === 'dark' ? <Sun aria-hidden="true" className="h-[1.15rem] w-[1.15rem]" /> : <Moon aria-hidden="true" className="h-[1.15rem] w-[1.15rem]" />}
               </Button>
-              <span className="font-medium text-sm truncate">
-                {tenant?.name || 'Loading...'}
-              </span>
-            </div>
-            <div className="text-sm text-muted-foreground truncate">
-              {admin?.email}
+              <NotificationCenter />
+              <Popover open={userMenuOpen} onOpenChange={setUserMenuOpen}>
+                <PopoverTrigger asChild>
+                  <Button variant="ghost" className="ml-1 h-9 gap-2 px-1.5" aria-label={`Account menu${displayName ? `, ${displayName}` : ''}`}>
+                    <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-subtle text-xs font-semibold text-brand-text">
+                      {initials}
+                    </span>
+                    <span className="hidden max-w-[12rem] truncate text-sm font-medium md:inline" data-testid="header-identity">
+                      {admin?.email ?? ''}
+                    </span>
+                    <ChevronDown aria-hidden="true" className="hidden h-3.5 w-3.5 text-muted-foreground md:block" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-64 p-1.5">
+                  <div className="px-2.5 py-2">
+                    <p className="truncate text-sm font-medium">{displayName || 'Signed in'}</p>
+                    {admin?.email && <p className="truncate text-xs text-muted-foreground">{admin.email}</p>}
+                    {tenant?.name && <p className="mt-1 truncate text-xs text-muted-foreground">{tenant.name}</p>}
+                  </div>
+                  <div className="my-1 border-t" />
+                  <Link to="/account" onClick={() => setUserMenuOpen(false)} className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm hover:bg-accent">
+                    <UserCircle aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
+                    Account
+                  </Link>
+                  <Link to="/security" onClick={() => setUserMenuOpen(false)} className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm hover:bg-accent">
+                    <KeyRound aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
+                    Security
+                  </Link>
+                  <div className="my-1 border-t" />
+                  <button type="button" onClick={handleLogout} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm text-negative hover:bg-negative-subtle">
+                    <LogOut aria-hidden="true" className="h-4 w-4" />
+                    Sign out
+                  </button>
+                </PopoverContent>
+              </Popover>
             </div>
           </div>
         </header>
 
-        {/* Scrollable Page Content */}
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6">{children}</main>
+        {banners.length > 0 && (
+          <div>
+            {banners.map((banner) => (
+              <PlatformBanner key={banner.id} message={banner} onDismiss={handleDismissBanner} />
+            ))}
+          </div>
+        )}
+
+        <main id="main" tabIndex={-1} className="flex-1 px-4 py-6 focus:outline-none lg:px-8 lg:py-8">
+          <div className="mx-auto w-full max-w-7xl">
+            <ErrorBoundary resetKey={location.pathname}>{children}</ErrorBoundary>
+          </div>
+        </main>
       </div>
     </div>
   );

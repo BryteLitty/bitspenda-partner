@@ -41,6 +41,11 @@ export function LoginPage() {
       } else if (result.access_token && result.refresh_token) {
         setTokens(result.access_token, result.refresh_token);
         navigate('/dashboard');
+      } else if (result.requires_mfa_setup) {
+        // This portal has no enrolment flow for a setup token yet.
+        setError('Your account must set up two-factor authentication before signing in. Contact your BitSpenda account manager to finish setup.');
+      } else {
+        setError('Sign-in could not be completed. Please try again.');
       }
     } catch (err) {
       setError(getErrorMessage(err));
@@ -117,7 +122,7 @@ export function LoginPage() {
         <div className="absolute inset-0 bg-black/75" />
 
         {/* Content */}
-        <div className="relative z-10 flex flex-col justify-between h-full p-12 text-white">
+        <div className="relative z-10 flex flex-col justify-between h-full p-12 text-card">
           {/* Logo */}
           <div className="flex items-center gap-3">
             <img src="/logo.png" alt="BitSpenda Partner" className="h-10 w-10" />
@@ -129,27 +134,27 @@ export function LoginPage() {
             <h1 className="text-4xl font-bold leading-tight">
               Partner with us to<br />power global payments
             </h1>
-            <p className="text-white/80 text-lg max-w-md">
+            <p className="text-card/80 text-lg max-w-md">
               Access instant cross-border payouts, real-time tracking, and seamless API integration for your business.
             </p>
           </div>
 
           {/* Footer */}
-          <p className="text-white/50 text-sm">
+          <p className="text-card/50 text-sm">
             Secure payments powered by Bitcoin Lightning
           </p>
         </div>
       </div>
 
       {/* Right side - White background with form */}
-      <div className="flex-1 flex items-center justify-center p-8 bg-white">
+      <div className="flex-1 flex items-center justify-center p-8 bg-card">
         <div className="w-full max-w-md">
           {/* Logo */}
           <div className="flex justify-center mb-8">
             <img src="/logo.png" alt="BitSpenda Partner" className="h-12 w-12" />
           </div>
 
-          <div className="bg-white rounded-2xl border p-8">
+          <div className="bg-card rounded-2xl border p-8">
             <div className="text-center mb-8">
               <h1 className="text-2xl font-bold">
                 {mfaToken ? 'Two-Factor Auth' : 'Welcome back'}
@@ -160,7 +165,7 @@ export function LoginPage() {
             </div>
 
             {error && (
-              <div className="mb-6 rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">
+              <div className="mb-6 rounded-lg bg-negative-subtle border border-negative/25 p-3 text-sm text-negative-subtle-foreground">
                 {error}
               </div>
             )}
@@ -216,7 +221,7 @@ export function LoginPage() {
                       <Label htmlFor="password">Password</Label>
                       <Link
                         to="/forgot-password"
-                        className="text-sm text-[#F7931A] hover:underline"
+                        className="text-sm text-brand-text hover:underline"
                       >
                         Forgot password?
                       </Link>
@@ -232,6 +237,8 @@ export function LoginPage() {
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-pressed={showPassword}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                       >
                         {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -250,7 +257,7 @@ export function LoginPage() {
                         <span className="w-full border-t" />
                       </div>
                       <div className="relative flex justify-center text-xs">
-                        <span className="bg-white px-3 text-muted-foreground">or continue with</span>
+                        <span className="bg-card px-3 text-muted-foreground">or continue with</span>
                       </div>
                     </div>
 

@@ -19,8 +19,8 @@ export function StepIndicator({ currentStep, steps }: StepIndicatorProps) {
               <div
                 className={cn(
                   'w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium transition-colors',
-                  isCompleted && 'bg-green-500 text-white',
-                  isActive && 'bg-gradient-to-r from-[#F7931A] to-[#974F23] text-white',
+                  isCompleted && 'bg-positive text-card',
+                  isActive && 'bg-primary text-primary-foreground',
                   !isCompleted && !isActive && 'bg-muted text-muted-foreground'
                 )}
               >
@@ -29,8 +29,8 @@ export function StepIndicator({ currentStep, steps }: StepIndicatorProps) {
               <span
                 className={cn(
                   'text-xs font-medium',
-                  isActive && 'text-[#F7931A]',
-                  isCompleted && 'text-green-600',
+                  isActive && 'text-brand-text',
+                  isCompleted && 'text-positive',
                   !isCompleted && !isActive && 'text-muted-foreground'
                 )}
               >
@@ -41,7 +41,7 @@ export function StepIndicator({ currentStep, steps }: StepIndicatorProps) {
               <div
                 className={cn(
                   'flex-1 h-0.5 mx-3',
-                  index < currentStep ? 'bg-green-500' : 'bg-muted'
+                  index < currentStep ? 'bg-positive' : 'bg-muted'
                 )}
               />
             )}

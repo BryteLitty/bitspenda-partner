@@ -1,0 +1,172 @@
+// Local-only mock of the tenant API, used by Playwright e2e tests and for local UI review.
+// All data is fictional. Listens on 127.0.0.1 only.
+//
+//   node e2e/mock-api/server.mjs                       # port 8797, "normal" data
+//   MOCK_PORT=8790 MOCK_SCENARIO=empty node e2e/mock-api/server.mjs
+//
+// Test hooks (not part of the real API):
+//   GET  /__mock/requests        -> requests received since the last reset (method, path, body)
+//   POST /__mock/reset           -> clear the request log and restore the fixture state
+//   POST /__mock/state           -> merge JSON into the mutable state (e.g. {"country":"KE","scenario":"empty"})
+import http from 'node:http';
+import { buildFixtures, MOCK_API_PORT } from './fixtures.mjs';
+
+const PORT = Number(process.env.MOCK_PORT || MOCK_API_PORT);
+const DELAY = Number(process.env.MOCK_DELAY_MS || 80);
+
+function initialState() {
+  return { scenario: process.env.MOCK_SCENARIO || 'normal', country: 'GH', checkoutOverrides: {} };
+}
+
+let state = initialState();
+let fixtures = buildFixtures(state);
+let requests = [];
+
+function send(res, code, body) {
+  res.writeHead(code, { 'Content-Type': 'application/json' });
+  res.end(body === undefined ? '' : JSON.stringify(body));
+}
+
+function paged(list, url) {
+  const page = Number(url.searchParams.get('page') || 1);
+  const perPage = Number(url.searchParams.get('per_page') || url.searchParams.get('limit') || 20);
+  const offset = url.searchParams.has('offset') ? Number(url.searchParams.get('offset')) : (page - 1) * perPage;
+  const status = url.searchParams.get('status');
+  const reference = url.searchParams.get('reference');
+  let filtered = status ? list.filter((x) => x.status === status) : list;
+  if (reference) filtered = filtered.filter((x) => JSON.stringify(x).toLowerCase().includes(reference.toLowerCase()));
+  const sorted = [...filtered].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+  const totalPages = Math.max(1, Math.ceil(filtered.length / perPage));
+  return {
+    data: sorted.slice(offset, offset + perPage),
+    total: filtered.length,
+    limit: perPage,
+    offset,
+    pagination: { page, per_page: perPage, total_items: filtered.length, total: filtered.length, total_pages: totalPages },
+  };
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (c) => { raw += c; });
+    req.on('end', () => {
+      if (!raw) return resolve(undefined);
+      try { resolve(JSON.parse(raw)); } catch { resolve(raw); }
+    });
+  });
+}
+
+function route(method, path, url, body) {
+  const f = fixtures;
+  const key = `${method} ${path}`;
+  const statics = {
+    'POST /tenant/auth/login': () => {
+      if (body?.email === f.credentials.email && body?.password === f.credentials.password) return [200, f.tokens];
+      return [401, { error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' } }];
+    },
+    'POST /tenant/auth/refresh': () => [200, f.tokens],
+    'POST /tenant/auth/logout': () => [204],
+    'GET /tenant/profile': () => [200, f.admin],
+    'GET /tenant/status': () => [200, f.tenantStatus],
+    'GET /tenant/company': () => [200, f.company],
+    'PUT /tenant/company': () => { Object.assign(f.company, body || {}); if (body?.country) state.country = body.country; return [200, f.company]; },
+    'GET /tenant/payouts/stats': () => [200, f.payoutStats],
+    'GET /tenant/wallet': () => [200, f.wallet],
+    'GET /v1/rates/btc': () => [200, f.btcRate],
+    'GET /tenant/kyb/status': () => [200, f.kybStatus],
+    'GET /tenant/kyb/documents': () => [200, { documents: f.kybDocuments }],
+    'GET /tenant/kyc/status': () => [200, f.kycStatus],
+    'GET /tenant/kyc/documents': () => [200, { documents: [] }],
+    'GET /tenant/banners': () => [200, { data: f.banners }],
+    'GET /tenant/notifications/unread-count': () => [200, { unread_count: f.notifications.filter((n) => !n.is_read).length }],
+    'GET /tenant/checkout/stats': () => [200, f.checkoutStats],
+    'GET /tenant/checkout/settings': () => [200, f.checkoutSettings],
+    'PUT /tenant/checkout/settings': () => { Object.assign(f.checkoutSettings, body || {}); return [200, f.checkoutSettings]; },
+    'GET /tenant/checkout/lightning-address': () => [200, f.lightningAddress],
+    'GET /tenant/checkout/external-lightning-address': () => [200, { external_lightning_address: '' }],
+    'GET /tenant/mfa/status': () => [200, f.mfaStatus],
+    'GET /tenant/api-keys/mfa-status': () => [200, { mfa_enabled: true, ...f.mfaStatus }],
+    'GET /tenant/api-keys': () => [200, { keys: f.apiKeys }],
+    'GET /tenant/passkeys': () => [200, { passkeys: [] }],
+    'GET /tenant/sessions': () => [200, { sessions: f.sessions }],
+    'GET /tenant/settings/webhook': () => [200, f.tenantStatus],
+    'GET /v1/banks/resolve': () => [200, { success: true, account_name: 'TEST ACCOUNT HOLDER' }],
+    'GET /v1/banks/gh/resolve': () => [200, { success: true, account_name: 'TEST ACCOUNT HOLDER' }],
+    'GET /v1/momo/resolve': () => [200, { success: true, account_name: 'TEST MOMO HOLDER' }],
+  };
+  if (statics[key]) return statics[key]();
+
+  const lists = {
+    '/tenant/payouts': f.payouts,
+    '/tenant/wallet/invoices': f.invoices,
+    '/tenant/wallet/payments': f.payments,
+    '/tenant/checkout/sessions': f.checkoutSessions,
+    '/tenant/checkout/links': f.paymentLinks,
+    '/tenant/audit-logs': f.auditLogs,
+    '/tenant/notifications': f.notifications,
+  };
+  if (method === 'GET' && lists[path]) return [200, paged(lists[path], url)];
+
+  const banks = path.match(/^\/v1\/banks\/([a-z]{2})$/);
+  if (method === 'GET' && banks) return [200, { data: f.banks[banks[1].toUpperCase()] || [] }];
+
+  const payout = path.match(/^\/tenant\/payouts\/([^/]+)$/);
+  if (method === 'GET' && payout) {
+    const p = f.payouts.find((x) => x.id === payout[1]);
+    return p ? [200, p] : [404, { error: { code: 'NOT_FOUND', message: 'Payout not found' } }];
+  }
+  if (method === 'POST' && path === '/tenant/payouts/quotes') return [200, f.makeQuote(body)];
+  const init = path.match(/^\/tenant\/payouts\/([^/]+)\/initialize$/);
+  if (method === 'POST' && init) return [200, f.makeInitializedPayout(init[1], body)];
+
+  const read = path.match(/^\/tenant\/notifications\/([^/]+)\/read$/);
+  if (method === 'POST' && read) {
+    const n = f.notifications.find((x) => x.id === read[1]);
+    if (n) n.is_read = true;
+    return [204];
+  }
+
+  if (method === 'GET') return [404, { error: { code: 'NOT_FOUND', message: `No mock for ${path}` } }];
+  return [200, { message: 'ok' }];
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, `http://127.0.0.1:${PORT}`);
+  const origin = req.headers.origin || '';
+  if (/^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Passkey-Assertion, X-TOTP-Code');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+  if (req.method === 'OPTIONS') return send(res, 204);
+
+  const body = await readBody(req);
+
+  if (url.pathname === '/__mock/requests') return send(res, 200, requests);
+  if (url.pathname === '/__mock/reset') {
+    state = initialState(); fixtures = buildFixtures(state); requests = [];
+    return send(res, 200, { ok: true });
+  }
+  if (url.pathname === '/__mock/state') {
+    state = { ...state, ...(body || {}) }; fixtures = buildFixtures(state);
+    return send(res, 200, state);
+  }
+
+  requests.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body });
+
+  const isAuth = url.pathname.startsWith('/tenant/auth/');
+  if (!isAuth && url.pathname.startsWith('/tenant/') && !req.headers.authorization) {
+    return send(res, 401, { error: { code: 'UNAUTHORIZED', message: 'Missing token' } });
+  }
+  if (state.scenario === 'error' && !isAuth) {
+    return setTimeout(() => send(res, 500, { error: { code: 'INTERNAL', message: 'Mock server error' } }), DELAY);
+  }
+  const [code, payload] = route(req.method, url.pathname, url, body);
+  setTimeout(() => send(res, code, payload), DELAY);
+});
+
+server.listen(PORT, '127.0.0.1', () => {
+  console.log(`mock api (${state.scenario}) listening on http://127.0.0.1:${PORT}`);
+});

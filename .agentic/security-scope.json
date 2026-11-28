@@ -1,0 +1,32 @@
+{
+  "$comment": "Authorized targets for /ae:pentest. Anything not listed here is out of scope and the guard hook blocks scans against it. Keep credentials out of this file: testAccounts reference environment variable names only.",
+  "version": 1,
+  "targets": [
+    {
+      "name": "local",
+      "environment": "local",
+      "urls": ["http://localhost:*", "http://127.0.0.1:*", "https://localhost:*"]
+    }
+  ],
+  "production": {
+    "authorized": false,
+    "approver": null,
+    "window": { "start": null, "end": null },
+    "allowedChecks": ["passive"]
+  },
+  "forbidden": [
+    "denial-of-service",
+    "brute-force",
+    "credential-stuffing",
+    "data-destruction",
+    "persistence",
+    "real-payments",
+    "social-engineering",
+    "lateral-movement"
+  ],
+  "rateLimit": { "requestsPerSecond": 10 },
+  "testAccounts": [
+    { "role": "user", "usernameEnv": "AE_TEST_USER", "passwordEnv": "AE_TEST_PASSWORD" },
+    { "role": "admin", "usernameEnv": "AE_TEST_ADMIN_USER", "passwordEnv": "AE_TEST_ADMIN_PASSWORD" }
+  ]
+}

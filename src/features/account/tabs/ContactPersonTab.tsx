@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
+import { formatDate } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -30,24 +31,16 @@ import {
 } from 'lucide-react';
 
 const STATUS_STYLES: Record<KYCStatus, { bg: string; border: string; text: string; icon: typeof Clock }> = {
-  pending: { bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700', icon: Clock },
-  submitted: { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700', icon: Loader2 },
-  approved: { bg: 'bg-green-50', border: 'border-green-200', text: 'text-green-700', icon: CheckCircle },
-  rejected: { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-700', icon: XCircle },
+  pending: { bg: 'bg-warning-subtle', border: 'border-warning/25', text: 'text-warning-subtle-foreground', icon: Clock },
+  submitted: { bg: 'bg-info-subtle', border: 'border-info/25', text: 'text-info-subtle-foreground', icon: Loader2 },
+  approved: { bg: 'bg-positive-subtle', border: 'border-positive/25', text: 'text-positive-subtle-foreground', icon: CheckCircle },
+  rejected: { bg: 'bg-negative-subtle', border: 'border-negative/25', text: 'text-negative-subtle-foreground', icon: XCircle },
 };
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
 }
 
 export function ContactPersonTab() {
@@ -76,12 +69,9 @@ export function ContactPersonTab() {
   // Submit state
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    loadKYCData();
-  }, []);
-
-  const loadKYCData = async () => {
-    setLoading(true);
+  // keepForm: refresh status and documents only, so unsaved form edits survive an upload.
+  const loadKYCData = async (opts: { keepForm?: boolean } = {}) => {
+    if (!opts.keepForm) setLoading(true);
     setError('');
     try {
       const [statusData, docsData] = await Promise.all([
@@ -90,20 +80,26 @@ export function ContactPersonTab() {
       ]);
       setKycData(statusData);
       setDocuments(docsData || []);
-      setPersonalInfo({
-        first_name: statusData.first_name || '',
-        last_name: statusData.last_name || '',
-        date_of_birth: statusData.date_of_birth || '',
-        nationality: statusData.nationality || '',
-        id_number: statusData.id_number || '',
-        id_type: statusData.id_type,
-      });
+      if (!opts.keepForm) {
+        setPersonalInfo({
+          first_name: statusData.first_name || '',
+          last_name: statusData.last_name || '',
+          date_of_birth: statusData.date_of_birth || '',
+          nationality: statusData.nationality || '',
+          id_number: statusData.id_number || '',
+          id_type: statusData.id_type,
+        });
+      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    void loadKYCData();
+  }, []);
 
   const handleSavePersonalInfo = async () => {
     setError('');
@@ -130,7 +126,7 @@ export function ContactPersonTab() {
     try {
       await kycApi.uploadDocument(personalInfo.id_type, file);
       setSuccess(`${KYC_DOCUMENT_LABELS[personalInfo.id_type]} uploaded`);
-      await loadKYCData();
+      await loadKYCData({ keepForm: true });
       setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -148,7 +144,7 @@ export function ContactPersonTab() {
     try {
       await kycApi.deleteDocument(doc.id);
       setSuccess('Document deleted');
-      await loadKYCData();
+      await loadKYCData({ keepForm: true });
       setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -208,14 +204,14 @@ export function ContactPersonTab() {
   return (
     <div className="space-y-4 pt-2">
       {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
         </div>
       )}
 
       {success && (
-        <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 p-3 text-sm text-green-700">
+        <div className="flex items-center gap-2 rounded-lg bg-positive-subtle border border-positive/25 p-3 text-sm text-positive-subtle-foreground">
           <Check className="h-4 w-4" />
           {success}
         </div>
@@ -345,15 +341,15 @@ export function ContactPersonTab() {
                     {KYC_DOCUMENT_LABELS[uploadedDoc.document_type as KYCDocumentType]} &middot; {formatFileSize(uploadedDoc.file_size_bytes)}
                   </p>
                   {uploadedDoc.review_notes && (
-                    <p className="text-xs text-red-600 mt-0.5">{uploadedDoc.review_notes}</p>
+                    <p className="text-xs text-negative mt-0.5">{uploadedDoc.review_notes}</p>
                   )}
                 </div>
               </div>
               <div className="flex items-center gap-2 ml-3">
                 <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-                  uploadedDoc.status === 'approved' ? 'bg-green-50 text-green-700' :
-                  uploadedDoc.status === 'rejected' ? 'bg-red-50 text-red-700' :
-                  'bg-amber-50 text-amber-700'
+                  uploadedDoc.status === 'approved' ? 'bg-positive-subtle text-positive-subtle-foreground' :
+                  uploadedDoc.status === 'rejected' ? 'bg-negative-subtle text-negative-subtle-foreground' :
+                  'bg-warning-subtle text-warning-subtle-foreground'
                 }`}>
                   {uploadedDoc.status === 'approved' ? 'Approved' : uploadedDoc.status === 'rejected' ? 'Rejected' : 'Pending'}
                 </span>
@@ -363,7 +359,7 @@ export function ContactPersonTab() {
                     size="sm"
                     disabled={deleting}
                     onClick={handleDeleteDocument}
-                    className="text-red-600 hover:text-red-700 hover:bg-red-50 h-8 w-8 p-0"
+                    className="text-negative hover:text-negative-subtle-foreground hover:bg-negative-subtle h-8 w-8 p-0"
                   >
                     {deleting ? <LoadingSpinner size="sm" /> : <Trash2 className="h-4 w-4" />}
                   </Button>
@@ -422,7 +418,7 @@ export function ContactPersonTab() {
           <Button
             onClick={handleSubmitKYC}
             disabled={!canSubmit() || submitting}
-            className="bg-gradient-to-r from-[#F7931A] to-[#974F23] hover:opacity-90"
+            className="bg-primary hover:opacity-90"
           >
             {submitting ? <LoadingSpinner size="sm" /> : <><Send className="h-4 w-4 mr-2" />Submit</>}
           </Button>

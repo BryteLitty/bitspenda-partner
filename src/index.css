@@ -2,87 +2,220 @@
 @import "@fontsource/montserrat";
 @import "@fontsource/lato";
 
+/* Dark mode follows the .dark class on <html> (set by src/lib/theme.ts). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Design tokens. Every colour used by the app comes from here; components use
+ * the semantic utilities (bg-card, text-muted-foreground, bg-positive-subtle...),
+ * never raw palette classes or hex values. Contrast pairs are checked by
+ * src/lib/contrast.test.ts, which reads this file.
+ */
 @theme inline {
-    --font-heading: 'Montserrat', sans-serif;
-    --font-sans: 'Lato', sans-serif;
-    --color-ring: var(--ring);
-    --color-input: var(--input);
-    --color-border: var(--border);
+    --font-heading: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
+    --font-sans: 'Lato', ui-sans-serif, system-ui, sans-serif;
+    --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-primary: var(--primary);
+    --color-primary-hover: var(--primary-hover);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
     --color-destructive: var(--destructive);
     --color-destructive-foreground: var(--destructive-foreground);
-    --color-accent-foreground: var(--accent-foreground);
-    --color-accent: var(--accent);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-muted: var(--muted);
-    --color-secondary-foreground: var(--secondary-foreground);
-    --color-secondary: var(--secondary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-primary: var(--primary);
-    --color-popover-foreground: var(--popover-foreground);
-    --color-popover: var(--popover);
-    --color-card-foreground: var(--card-foreground);
-    --color-card: var(--card);
-    --color-foreground: var(--foreground);
-    --color-background: var(--background);
-    --color-orange: #F7931A;
-    --color-orange-dark: #974F23;
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+
+    /* Brand: the Bitcoin orange is decorative (logo, chart series). Use brand-text for orange text. */
+    --color-brand: var(--brand);
+    --color-brand-text: var(--brand-text);
+    --color-brand-subtle: var(--brand-subtle);
+
+    /* Semantic tones: solid (icons, text on card), subtle background + its text */
+    --color-positive: var(--positive);
+    --color-positive-subtle: var(--positive-subtle);
+    --color-positive-subtle-foreground: var(--positive-subtle-foreground);
+    --color-negative: var(--negative);
+    --color-negative-subtle: var(--negative-subtle);
+    --color-negative-subtle-foreground: var(--negative-subtle-foreground);
+    --color-warning: var(--warning);
+    --color-warning-subtle: var(--warning-subtle);
+    --color-warning-subtle-foreground: var(--warning-subtle-foreground);
+    --color-info: var(--info);
+    --color-info-subtle: var(--info-subtle);
+    --color-info-subtle-foreground: var(--info-subtle-foreground);
+    --color-neutral-subtle: var(--neutral-subtle);
+    --color-neutral-subtle-foreground: var(--neutral-subtle-foreground);
+
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+    --color-chart-grid: var(--border);
+
     --radius-sm: calc(var(--radius) * 0.6);
     --radius-md: calc(var(--radius) * 0.8);
     --radius-lg: var(--radius);
     --radius-xl: calc(var(--radius) * 1.4);
+
+    --shadow-card: var(--elevation-card);
+    --shadow-overlay: var(--elevation-overlay);
 }
 
 :root {
-    --background: oklch(1 0 0);
-    --foreground: oklch(0.145 0 0);
-    --card: oklch(1 0 0);
-    --card-foreground: oklch(0.145 0 0);
-    --popover: oklch(1 0 0);
-    --popover-foreground: oklch(0.145 0 0);
-    --primary: #F7931A;
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.97 0 0);
-    --secondary-foreground: oklch(0.205 0 0);
-    --muted: oklch(0.97 0 0);
-    --muted-foreground: oklch(0.556 0 0);
-    --accent: oklch(0.97 0 0);
-    --accent-foreground: oklch(0.205 0 0);
-    --destructive: oklch(0.577 0.245 27.325);
-    --destructive-foreground: oklch(0.985 0 0);
-    --border: oklch(0.922 0 0);
-    --input: oklch(0.922 0 0);
-    --ring: #F7931A;
+    color-scheme: light;
+    --background: #F6F7F9;
+    --foreground: #0F172A;
+    --card: #FFFFFF;
+    --card-foreground: #0F172A;
+    --popover: #FFFFFF;
+    --popover-foreground: #0F172A;
+    --primary: #C77120;
+    --primary-hover: #974F23;
+    --primary-foreground: #FFFFFF;
+    --secondary: #F1F5F9;
+    --secondary-foreground: #0F172A;
+    --muted: #F1F5F9;
+    --muted-foreground: #475569;
+    --accent: #F1F5F9;
+    --accent-foreground: #0F172A;
+    --destructive: #B91C1C;
+    --destructive-foreground: #FFFFFF;
+    --border: #E2E8F0;
+    --input: #8A94A6;
+    --ring: #B45309;
+
+    --brand: #F7931A;
+    --brand-deep: #974F23;
+    --brand-text: #B45309;
+    --brand-subtle: #FFF4E5;
+
+    --positive: #047857;
+    --positive-subtle: #ECFDF5;
+    --positive-subtle-foreground: #065F46;
+    --negative: #B91C1C;
+    --negative-subtle: #FEF2F2;
+    --negative-subtle-foreground: #991B1B;
+    --warning: #B45309;
+    --warning-subtle: #FFFBEB;
+    --warning-subtle-foreground: #92400E;
+    --info: #1D4ED8;
+    --info-subtle: #EFF6FF;
+    --info-subtle-foreground: #1E40AF;
+    --neutral-subtle: #F1F5F9;
+    --neutral-subtle-foreground: #334155;
+
+    --chart-1: #D97706;
+    --chart-2: #2563EB;
+    --chart-3: #059669;
+    --chart-4: #7C3AED;
+    --chart-5: #64748B;
+
     --radius: 0.625rem;
+    --elevation-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 1px 3px rgb(15 23 42 / 0.06);
+    --elevation-overlay: 0 10px 30px rgb(15 23 42 / 0.12), 0 2px 6px rgb(15 23 42 / 0.08);
+}
+
+.dark {
+    color-scheme: dark;
+    --background: #000000;
+    --foreground: #EDEDED;
+    --card: #0A0A0A;
+    --card-foreground: #EDEDED;
+    --popover: #111111;
+    --popover-foreground: #EDEDED;
+    --primary: #C77120;
+    --primary-hover: #974F23;
+    --primary-foreground: #FFFFFF;
+    --secondary: #171717;
+    --secondary-foreground: #EDEDED;
+    --muted: #141414;
+    --muted-foreground: #A3A3A3;
+    --accent: #171717;
+    --accent-foreground: #EDEDED;
+    --destructive: #DC2626;
+    --destructive-foreground: #FFFFFF;
+    --border: #262626;
+    --input: #6B6B6B;
+    --ring: #F7931A;
+
+    --brand: #F7931A;
+    --brand-deep: #974F23;
+    --brand-text: #F59E0B;
+    --brand-subtle: #2A1A06;
+
+    --positive: #34D399;
+    --positive-subtle: #062018;
+    --positive-subtle-foreground: #6EE7B7;
+    --negative: #F87171;
+    --negative-subtle: #2A0B0B;
+    --negative-subtle-foreground: #FCA5A5;
+    --warning: #FBBF24;
+    --warning-subtle: #2A1D05;
+    --warning-subtle-foreground: #FCD34D;
+    --info: #60A5FA;
+    --info-subtle: #0A1A33;
+    --info-subtle-foreground: #93C5FD;
+    --neutral-subtle: #171717;
+    --neutral-subtle-foreground: #CBD5E1;
+
+    --chart-1: #F7931A;
+    --chart-2: #60A5FA;
+    --chart-3: #34D399;
+    --chart-4: #A78BFA;
+    --chart-5: #94A3B8;
+
+    --elevation-card: 0 0 0 1px rgb(255 255 255 / 0.02);
+    --elevation-overlay: 0 10px 30px rgb(0 0 0 / 0.5);
 }
 
 @layer base {
   * {
     @apply border-border;
   }
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
   body {
-    @apply bg-background text-foreground;
-    font-family: 'Lato', sans-serif;
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-sans);
   }
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Montserrat', sans-serif;
+    font-family: var(--font-heading);
+    letter-spacing: -0.01em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 
-  /* Custom checkbox with white checkmark */
   input[type="checkbox"] {
     appearance: none;
     -webkit-appearance: none;
     width: 1rem;
     height: 1rem;
-    border: 1.5px solid #d1d5db;
+    border: 1.5px solid var(--input);
     border-radius: 0.25rem;
-    background-color: white;
+    background-color: var(--card);
     cursor: pointer;
     position: relative;
-    transition: all 0.15s ease-in-out;
+    transition: background-color 0.15s ease-in-out, border-color 0.15s ease-in-out;
   }
   input[type="checkbox"]:checked {
-    background-color: #F7931A;
-    border-color: #F7931A;
+    background-color: var(--primary);
+    border-color: var(--primary);
   }
   input[type="checkbox"]:checked::after {
     content: '';
@@ -91,34 +224,43 @@
     top: 1.5px;
     width: 4px;
     height: 8px;
-    border: solid white;
+    border: solid var(--primary-foreground);
     border-width: 0 2px 2px 0;
     transform: rotate(45deg);
   }
-  input[type="checkbox"]:focus {
-    outline: none;
-    box-shadow: 0 0 0 2px #F7931A33;
-  }
 
-  /* Radio button theming */
-  input[type="radio"] {
-    accent-color: #F7931A;
-  }
-
-  /* Select theming */
+  input[type="radio"],
   select {
-    accent-color: #F7931A;
+    accent-color: var(--primary);
   }
-  select:focus {
-    outline: none;
-    box-shadow: 0 0 0 2px #F7931A33;
-    border-color: #F7931A;
+  select {
+    background-color: var(--card);
+    color: var(--foreground);
   }
 }
 
 @layer utilities {
+  /* Figures in tables and KPIs line up when digits share a width. */
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+  }
+  /*
+   * BitSpenda brand fill: the same left-to-right gradient as send.bitspenda.app.
+   * Every bg-primary surface gets it; --primary (#C77120, the gradient midpoint)
+   * is the solid fallback and what contrast is measured against.
+   */
+  .bg-primary {
+    background-image: linear-gradient(to right, var(--brand), var(--brand-deep));
+  }
   .btn-gradient {
-    @apply bg-gradient-to-r from-[#F7931A] to-[#974F23] text-white font-semibold
-           transition-all duration-200 hover:opacity-90 active:opacity-100;
+    @apply bg-primary text-primary-foreground font-semibold transition-opacity duration-150 hover:opacity-90;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

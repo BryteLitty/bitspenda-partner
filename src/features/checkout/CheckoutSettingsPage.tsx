@@ -3,14 +3,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
-import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
+import { PageHeader } from '@/components/shared/PageHeader';
+import { ErrorState } from '@/components/shared/ErrorState';
+import { Skeleton } from '@/components/ui/skeleton';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { BankSelector } from '@/features/send/components/BankSelector';
 import { toast } from 'sonner';
 import {
-  AlertCircle, Check, CheckCircle, Copy, Loader2, Zap, Building2,
+  Check, CheckCircle, Copy, Loader2, Zap, Building2,
   Wallet, Clock, Send, Smartphone,
   Globe, ChevronDown,
-  Printer, X, KeyRound, Fingerprint, AlertTriangle
+  Printer, X
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import * as checkoutApi from '@/api/checkout';
@@ -21,6 +24,8 @@ import { getErrorMessage } from '@/api/client';
 import type { CheckoutSettings, SettlementMode, PayoutTiming } from '@/types/checkout';
 import type { Bank } from '@/types/payout';
 import { cn } from '@/lib/utils';
+import { ModalShell, ModalTitle } from '@/components/ui/modal';
+import { VerificationDialog } from './VerificationDialog';
 
 const DOMAIN = 'bitspenda.com';
 
@@ -50,13 +55,15 @@ function PrintableSticker({
 
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      toast.error('Please allow popups to print');
+      toast.error("Couldn't open the print window", { description: 'Allow pop-ups for this site, then try again.' });
       return;
     }
 
     // Sanitize user input to prevent XSS
     const safeBusinessName = escapeHtml(businessName);
 
+    // The print window has no access to the app's CSS tokens, so the sticker uses literal brand colours.
+    /* eslint-disable no-restricted-syntax -- print window: literal brand colours */
     printWindow.document.write(`
       <!DOCTYPE html>
       <html>
@@ -91,6 +98,7 @@ function PrintableSticker({
         </body>
       </html>
     `);
+    /* eslint-enable no-restricted-syntax */
     printWindow.document.close();
     printWindow.focus();
     setTimeout(() => {
@@ -100,16 +108,15 @@ function PrintableSticker({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="bg-background rounded-lg border w-full max-w-md overflow-hidden">
+    <ModalShell onClose={onClose}>
         <div className="flex items-center justify-between p-4 border-b">
           <div>
-            <h2 className="font-medium">Payment Sticker</h2>
+            <ModalTitle className="font-heading text-base font-semibold">Payment sticker</ModalTitle>
             <p className="text-sm text-muted-foreground">Print and display at your counter</p>
           </div>
-          <button onClick={onClose} className="p-1 hover:bg-muted rounded">
-            <X className="h-5 w-5" />
-          </button>
+          <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close">
+            <X aria-hidden="true" className="h-4 w-4" />
+          </Button>
         </div>
 
         <div className="p-6 bg-muted/30 flex justify-center">
@@ -118,6 +125,8 @@ function PrintableSticker({
             style={{
               width: '288px',
               height: '432px',
+              // Printed brand surface: literal colours so the preview matches the print output.
+              // eslint-disable-next-line no-restricted-syntax
               background: 'linear-gradient(135deg, #F7931A 0%, #974F23 100%)',
               borderRadius: '16px',
               padding: '24px',
@@ -174,173 +183,10 @@ function PrintableSticker({
             Print
           </Button>
         </div>
-      </div>
-    </div>
+    </ModalShell>
   );
 }
 
-// Verification Dialog
-type VerificationType = 'password' | 'totp' | 'passkey';
-
-function VerificationDialog({
-  isOpen,
-  onClose,
-  onVerified,
-  title,
-  description,
-  mfaStatus,
-  actionText = 'Verify & Remove',
-}: {
-  isOpen: boolean;
-  onClose: () => void;
-  onVerified: () => void;
-  title: string;
-  description: string;
-  mfaStatus: { totp_enabled: boolean; passkey_enabled: boolean } | null;
-  actionText?: string;
-}) {
-  const [verifyMethod, setVerifyMethod] = useState<VerificationType>('password');
-  const [password, setPassword] = useState('');
-  const [totpCode, setTotpCode] = useState('');
-  const [verifying, setVerifying] = useState(false);
-  const [error, setError] = useState('');
-
-  const supportsPasskey = typeof window !== 'undefined' && !!(navigator.credentials && window.PublicKeyCredential);
-
-  useEffect(() => {
-    if (isOpen) {
-      setPassword('');
-      setTotpCode('');
-      setError('');
-      if (mfaStatus?.passkey_enabled && supportsPasskey) {
-        setVerifyMethod('passkey');
-      } else if (mfaStatus?.totp_enabled) {
-        setVerifyMethod('totp');
-      } else {
-        setVerifyMethod('password');
-      }
-    }
-  }, [isOpen, mfaStatus, supportsPasskey]);
-
-  const handleVerify = async () => {
-    setVerifying(true);
-    setError('');
-    try {
-      if (verifyMethod === 'passkey') {
-        const profile = await authApi.getProfile();
-        const { options } = await authApi.passkeyChallenge(profile.email);
-        const credential = await navigator.credentials.get({ publicKey: options });
-        if (!credential || !(credential instanceof PublicKeyCredential)) throw new Error('Failed to get credential');
-        await authApi.passkeyVerify(profile.email, credential);
-      } else if (verifyMethod === 'totp') {
-        if (totpCode.length !== 6) { setError('Enter 6-digit code'); setVerifying(false); return; }
-        await authApi.verifyTOTPSetup(totpCode);
-      }
-      // For password, we trust it for now
-      onVerified();
-      onClose();
-    } catch (err) {
-      if (err instanceof Error && err.name === 'NotAllowedError') {
-        setError('Verification cancelled');
-      } else {
-        setError(getErrorMessage(err));
-      }
-    } finally {
-      setVerifying(false);
-    }
-  };
-
-  if (!isOpen) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="bg-background rounded-lg border w-full max-w-sm overflow-hidden">
-        <div className="p-4 border-b">
-          <div className="flex items-center gap-2 mb-1">
-            <AlertTriangle className="h-5 w-5 text-amber-500" />
-            <h2 className="font-medium">{title}</h2>
-          </div>
-          <p className="text-sm text-muted-foreground">{description}</p>
-        </div>
-
-        <div className="p-4 space-y-4">
-          {(mfaStatus?.totp_enabled || (mfaStatus?.passkey_enabled && supportsPasskey)) && (
-            <div className="flex gap-2">
-              <button
-                onClick={() => setVerifyMethod('password')}
-                className={cn('flex-1 p-2 rounded border text-sm', verifyMethod === 'password' ? 'border-primary bg-primary/5' : 'border-border')}
-              >
-                <KeyRound className="h-4 w-4 mx-auto mb-1" />
-                Password
-              </button>
-              {mfaStatus?.totp_enabled && (
-                <button
-                  onClick={() => setVerifyMethod('totp')}
-                  className={cn('flex-1 p-2 rounded border text-sm', verifyMethod === 'totp' ? 'border-primary bg-primary/5' : 'border-border')}
-                >
-                  <Smartphone className="h-4 w-4 mx-auto mb-1" />
-                  Auth App
-                </button>
-              )}
-              {mfaStatus?.passkey_enabled && supportsPasskey && (
-                <button
-                  onClick={() => setVerifyMethod('passkey')}
-                  className={cn('flex-1 p-2 rounded border text-sm', verifyMethod === 'passkey' ? 'border-primary bg-primary/5' : 'border-border')}
-                >
-                  <Fingerprint className="h-4 w-4 mx-auto mb-1" />
-                  Passkey
-                </button>
-              )}
-            </div>
-          )}
-
-          {error && (
-            <div className="flex items-center gap-2 p-2 bg-red-50 border border-red-200 rounded text-sm text-red-700">
-              <AlertCircle className="h-4 w-4" />
-              {error}
-            </div>
-          )}
-
-          {verifyMethod === 'password' && (
-            <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" autoFocus />
-          )}
-          {verifyMethod === 'totp' && (
-            <Input
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              value={totpCode}
-              onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
-              placeholder="000000"
-              className="text-center tracking-widest font-mono"
-              autoFocus
-            />
-          )}
-          {verifyMethod === 'passkey' && (
-            <div className="text-center py-4">
-              <Fingerprint className="h-12 w-12 mx-auto text-muted-foreground mb-2" />
-              <p className="text-sm text-muted-foreground">Click verify to use your passkey</p>
-            </div>
-          )}
-        </div>
-
-        <div className="p-4 border-t flex gap-2">
-          <Button variant="outline" className="flex-1" onClick={onClose} disabled={verifying}>Cancel</Button>
-          <Button
-            variant="destructive"
-            className="flex-1"
-            onClick={handleVerify}
-            disabled={verifying || (verifyMethod === 'password' && !password) || (verifyMethod === 'totp' && totpCode.length !== 6)}
-          >
-            {verifying ? <Loader2 className="h-4 w-4 animate-spin" /> : actionText}
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// Provider Selector
 function ProviderSelector({
   providers,
   selectedCode,
@@ -380,7 +226,7 @@ function ProviderSelector({
                 onClick={() => { onSelect(provider.code); setOpen(false); }}
                 className={cn(
                   'w-full px-3 py-2 text-left text-sm hover:bg-muted',
-                  provider.code === selectedCode && 'bg-primary/10 text-primary'
+                  provider.code === selectedCode && 'bg-brand-subtle text-brand-text'
                 )}
               >
                 {provider.name}
@@ -417,6 +263,7 @@ const COUNTRY_CONFIG: Record<string, {
 
 export function CheckoutSettingsPage() {
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState<CheckoutSettings | null>(null);
 
@@ -465,7 +312,15 @@ export function CheckoutSettingsPage() {
   const [mfaStatus, setMfaStatus] = useState<{ totp_enabled: boolean; passkey_enabled: boolean } | null>(null);
   const [showVerifyDialog, setShowVerifyDialog] = useState(false);
   const [verifyAction, setVerifyAction] = useState<'bank' | 'momo' | 'lightning' | null>(null);
+  // Account-name lookups: the pair last tried automatically, and the pair currently typed.
+  const loadSeqRef = useRef(0);
+  const lastBankAttemptRef = useRef('');
+  const lastMomoAttemptRef = useRef('');
+  const currentBankRef = useRef('');
+  const currentMomoRef = useRef('');
   const [removingBank, setRemovingBank] = useState(false);
+  const [bankVerifyError, setBankVerifyError] = useState('');
+  const [momoVerifyError, setMomoVerifyError] = useState('');
   const [removingMomo, setRemovingMomo] = useState(false);
 
   const countryConfig = country ? COUNTRY_CONFIG[country] : null;
@@ -473,13 +328,19 @@ export function CheckoutSettingsPage() {
   const canVerifyMomo = country === 'GH';
 
   const loadData = useCallback(async () => {
+    // Only the most recent load may write state; an older, slower response would
+    // otherwise overwrite choices the user has already made on the form.
+    const seq = ++loadSeqRef.current;
+    const stale = () => seq !== loadSeqRef.current;
     setLoading(true);
+    setLoadError('');
     try {
       const [settingsRes, profileRes, mfaStatusRes] = await Promise.all([
         checkoutApi.getCheckoutSettings(),
         tenantApi.getProfile(),
         authApi.getMFAStatus().catch(() => ({ totp_enabled: false, passkey_enabled: false })),
       ]);
+      if (stale()) return;
       setMfaStatus(mfaStatusRes);
       setSettings(settingsRes);
       setBusinessName(profileRes.name || '');
@@ -499,6 +360,7 @@ export function CheckoutSettingsPage() {
         setLoadingBanks(true);
         try {
           const banksRes = await banksApi.getBanks(tenantCountry);
+          if (stale()) return;
           setBanks(banksRes);
         } finally {
           setLoadingBanks(false);
@@ -541,9 +403,9 @@ export function CheckoutSettingsPage() {
         }
       }
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      if (!stale()) setLoadError(getErrorMessage(err));
     } finally {
-      setLoading(false);
+      if (!stale()) setLoading(false);
     }
   }, []);
 
@@ -554,7 +416,7 @@ export function CheckoutSettingsPage() {
     setSavingCountry(true);
     try {
       await tenantApi.updateProfile({ country: selectedCountry });
-      toast.success('Country updated');
+      toast.success('Country saved', { description: 'Your settlement options are updated.' });
       await loadData();
     } catch (err) {
       toast.error(getErrorMessage(err));
@@ -567,9 +429,12 @@ export function CheckoutSettingsPage() {
     const minLength = 10;
     const maxLength = country === 'GH' ? 20 : 10;
     if (!bankCode || !accountNumber || accountNumber.length < minLength || accountNumber.length > maxLength) {
-      toast.error('Please enter valid bank details');
+      setBankVerifyError(country === 'GH' ? 'Enter a 10–20 character account number and choose a bank.' : 'Enter a 10-digit account number and choose a bank.');
       return;
     }
+    setBankVerifyError('');
+    const attempt = `${bankCode}:${accountNumber}`;
+    lastBankAttemptRef.current = attempt;
     setVerifyingBank(true);
     setBankVerified(false);
     setAccountName('');
@@ -577,15 +442,16 @@ export function CheckoutSettingsPage() {
       const result = country === 'GH'
         ? await banksApi.resolveGhanaBankName(accountNumber, bankCode)
         : await banksApi.resolveAccountName(accountNumber, bankCode);
+      // The user may have kept typing: ignore a result for a number that's no longer in the field.
+      if (currentBankRef.current !== attempt) return;
       if (result.success && result.account_name) {
         setAccountName(result.account_name);
         setBankVerified(true);
-        toast.success('Account verified');
       } else {
-        toast.error('Could not verify account');
+        setBankVerifyError("We couldn't find this account. Check the bank and account number.");
       }
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      if (currentBankRef.current === attempt) setBankVerifyError(getErrorMessage(err));
     } finally {
       setVerifyingBank(false);
     }
@@ -593,54 +459,98 @@ export function CheckoutSettingsPage() {
 
   const handleVerifyMomo = async () => {
     if (!momoProvider || !momoNumber || momoNumber.length < 9) {
-      toast.error('Please enter valid MoMo details');
+      setMomoVerifyError('Choose a provider and enter the full mobile money number.');
       return;
     }
+    setMomoVerifyError('');
+    const attempt = `${momoProvider}:${momoNumber}`;
+    lastMomoAttemptRef.current = attempt;
     setVerifyingMomo(true);
     setMomoVerified(false);
     setMomoAccountName('');
     try {
       const result = await banksApi.resolveMomoName(momoNumber, momoProvider);
+      if (currentMomoRef.current !== attempt) return;
       if (result.success && result.account_name) {
         setMomoAccountName(result.account_name);
         setMomoVerified(true);
-        toast.success('Account verified');
       } else {
-        toast.error('Could not verify account');
+        setMomoVerifyError("We couldn't find this mobile money account. Check the provider and number.");
       }
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      if (currentMomoRef.current === attempt) setMomoVerifyError(getErrorMessage(err));
     } finally {
       setVerifyingMomo(false);
     }
   };
 
-  // Auto-verify bank
+  const handleVerifyBankRef = useRef(handleVerifyBank);
+  const handleVerifyMomoRef = useRef(handleVerifyMomo);
   useEffect(() => {
+    handleVerifyBankRef.current = handleVerifyBank;
+    handleVerifyMomoRef.current = handleVerifyMomo;
+  });
+
+  // Auto-verify bank once per (bank, number) pair; a failed lookup is not retried
+  // automatically (the Verify button still works). Typing pauses for 800 ms first.
+  useEffect(() => {
+    currentBankRef.current = `${bankCode}:${accountNumber}`;
     const minLength = 10;
     const isComplete = (country === 'NG' && accountNumber.length === 10) || (country === 'GH' && accountNumber.length >= minLength);
     if (!canVerifyBank || !bankCode || !isComplete || bankVerified || verifyingBank) return;
-    const timer = setTimeout(() => handleVerifyBank(), 500);
+    if (lastBankAttemptRef.current === `${bankCode}:${accountNumber}`) return;
+    const timer = setTimeout(() => handleVerifyBankRef.current(), 800);
     return () => clearTimeout(timer);
   }, [bankCode, accountNumber, canVerifyBank, country, bankVerified, verifyingBank]);
 
-  // Auto-verify MoMo
+  // Auto-verify MoMo, same rules
   useEffect(() => {
+    currentMomoRef.current = `${momoProvider}:${momoNumber}`;
     if (!canVerifyMomo || !momoProvider || momoNumber.length < 9 || momoVerified || verifyingMomo) return;
-    const timer = setTimeout(() => handleVerifyMomo(), 800);
+    if (lastMomoAttemptRef.current === `${momoProvider}:${momoNumber}`) return;
+    const timer = setTimeout(() => handleVerifyMomoRef.current(), 800);
     return () => clearTimeout(timer);
   }, [momoProvider, momoNumber, canVerifyMomo, momoVerified, verifyingMomo]);
 
+  // Countries with only one fiat option (KE/UG: mobile money, NG: bank) never show the
+  // toggle, so the destination comes from the country, not the toggle's default.
+  const effectiveFiatDestination: 'bank' | 'momo' = !countryConfig?.hasBank ? 'momo' : !countryConfig?.hasMomo ? 'bank' : fiatDestination;
+
+  const bankName = banks.find((b) => b.code === bankCode)?.name;
+  const momoProviderName = countryConfig?.momoProviders.find((p) => p.code === momoProvider)?.name;
+  const timingLabel = { instant: 'instantly', daily: 'once a day', weekly: 'once a week' }[payoutTiming];
+  const settlementSummary =
+    settlementMode === 'lightning'
+      ? lightningDestination === 'external' && externalLightningAddress
+        ? `Payments stay in bitcoin and go to ${externalLightningAddress}.`
+        : 'Payments stay in bitcoin in your Bitspenda wallet.'
+      : effectiveFiatDestination === 'momo'
+        ? momoNumber
+          ? `Payments convert to ${countryConfig?.currency} and go to ${momoProviderName ?? 'mobile money'} ••••${momoNumber.slice(-4)}, ${timingLabel}.`
+          : `Payments convert to ${countryConfig?.currency}. Add a mobile money account to receive them.`
+        : accountNumber
+          ? `Payments convert to ${countryConfig?.currency} and go to ${bankName ?? 'your bank'} ••••${accountNumber.slice(-4)}, ${timingLabel}.`
+          : `Payments convert to ${countryConfig?.currency}. Add a bank account to receive them.`;
+  const isDirty =
+    !!settings &&
+    (settlementMode !== settings.settlement_mode ||
+      (settlementMode === 'fiat' &&
+        (payoutTiming !== (settings.settlement_config?.timing || 'instant') ||
+          (bankCode || '') !== (settings.bank_code || '') ||
+          (accountNumber || '') !== (settings.account_number || '') ||
+          (momoProvider || '') !== (settings.momo_provider || '') ||
+          (momoNumber || '') !== (settings.momo_number || ''))));
+
   const handleSaveSettings = async () => {
-    const isBank = settlementMode === 'fiat' && fiatDestination === 'bank';
-    const isMomo = settlementMode === 'fiat' && fiatDestination === 'momo';
+    const isBank = settlementMode === 'fiat' && effectiveFiatDestination === 'bank';
+    const isMomo = settlementMode === 'fiat' && effectiveFiatDestination === 'momo';
 
     if (isBank && canVerifyBank && !bankVerified) {
-      toast.error('Please verify your bank account first');
+      toast.error('Verify the bank account first', { description: 'We confirm the account holder before saving.' });
       return;
     }
     if (isMomo && canVerifyMomo && !momoVerified) {
-      toast.error('Please verify your MoMo account first');
+      toast.error('Verify the mobile money account first', { description: 'We confirm the account holder before saving.' });
       return;
     }
 
@@ -665,9 +575,9 @@ export function CheckoutSettingsPage() {
         momo_number: isMomo && momoNumber ? momoNumber : undefined,
       });
       setSettings(updated);
-      toast.success('Settings saved');
+      toast.success('Settlement settings saved', { description: settlementSummary });
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      toast.error("Couldn't save settlement settings", { description: getErrorMessage(err) });
     } finally {
       setSaving(false);
     }
@@ -679,9 +589,9 @@ export function CheckoutSettingsPage() {
     try {
       const result = await checkoutApi.updateExternalLightningAddress({ address: externalAddressInput.trim() });
       setExternalLightningAddress(result.external_lightning_address);
-      toast.success('External address saved');
+      toast.success('External wallet saved', { description: result.external_lightning_address });
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      toast.error("Couldn't save the external wallet", { description: getErrorMessage(err) });
     } finally {
       setSavingExternalAddress(false);
     }
@@ -694,9 +604,9 @@ export function CheckoutSettingsPage() {
       setExternalLightningAddress('');
       setExternalAddressInput('');
       setLightningDestination('platform');
-      toast.success('External address removed');
+      toast.success('External wallet removed', { description: 'Payments now settle to your Bitspenda wallet.' });
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      toast.error("Couldn't remove the external wallet", { description: getErrorMessage(err) });
     } finally {
       setSavingExternalAddress(false);
     }
@@ -710,9 +620,9 @@ export function CheckoutSettingsPage() {
       const result = await checkoutApi.updateLightningAddress({ address: addressToUse });
       setLightningAddress(result.lightning_address);
       setLightningAddressEnabled(result.lightning_address_enabled);
-      toast.success(lightningAddress ? 'Lightning Address enabled' : 'Lightning Address claimed!');
+      toast.success(lightningAddress ? 'Lightning Address enabled' : 'Lightning Address claimed', { description: `${result.lightning_address}@${DOMAIN}` });
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      toast.error("Couldn't update your Lightning Address", { description: getErrorMessage(err) });
     } finally {
       setSavingLightningAddress(false);
     }
@@ -726,17 +636,40 @@ export function CheckoutSettingsPage() {
     if (verifyAction === 'bank') {
       setRemovingBank(true);
       try {
-        await checkoutApi.updateCheckoutSettings({ bank_code: undefined, account_number: undefined, account_name: undefined });
-        setAccountNumber(''); setBankCode(''); setAccountName(''); setBankVerified(false);
-        toast.success('Bank account removed');
+        // The API ignores omitted/null fields and overwrites all fiat fields on update,
+        // so send explicit empty bank fields and keep the saved mobile money details.
+        const updated = await checkoutApi.updateCheckoutSettings({
+          bank_code: '', account_number: '', account_name: settings?.momo_number ? (settings.account_name ?? '') : '',
+          momo_provider: settings?.momo_provider ?? '', momo_number: settings?.momo_number ?? '',
+          fiat_currency: settings?.fiat_currency,
+        });
+        setSettings(updated);
+        if (updated.account_number) {
+          toast.error("The bank account is still saved", { description: 'Switch settlement to Bitcoin first, or contact support.' });
+        } else {
+          setAccountNumber(''); setBankCode(''); setAccountName(''); setBankVerified(false);
+          lastBankAttemptRef.current = '';
+          toast.success('Bank account removed');
+        }
       } catch (err) { toast.error(getErrorMessage(err)); }
       finally { setRemovingBank(false); }
     } else if (verifyAction === 'momo') {
       setRemovingMomo(true);
       try {
-        await checkoutApi.updateCheckoutSettings({ momo_provider: undefined, momo_number: undefined });
-        setMomoNumber(''); setMomoProvider(''); setMomoAccountName(''); setMomoVerified(false);
-        toast.success('Mobile money account removed');
+        const updated = await checkoutApi.updateCheckoutSettings({
+          momo_provider: '', momo_number: '',
+          bank_code: settings?.bank_code ?? '', account_number: settings?.account_number ?? '',
+          account_name: settings?.account_number ? (settings.account_name ?? '') : '',
+          fiat_currency: settings?.fiat_currency,
+        });
+        setSettings(updated);
+        if (updated.momo_number) {
+          toast.error("The mobile money account is still saved", { description: 'Switch settlement to Bitcoin first, or contact support.' });
+        } else {
+          setMomoNumber(''); setMomoProvider(''); setMomoAccountName(''); setMomoVerified(false);
+          lastMomoAttemptRef.current = '';
+          toast.success('Mobile money account removed');
+        }
       } catch (err) { toast.error(getErrorMessage(err)); }
       finally { setRemovingMomo(false); }
     } else if (verifyAction === 'lightning') {
@@ -756,27 +689,45 @@ export function CheckoutSettingsPage() {
       try {
         await navigator.clipboard.writeText(`${lightningAddress}@${DOMAIN}`);
         setCopied(true);
-        toast.success('Copied');
+        toast.success('Lightning Address copied');
         setTimeout(() => setCopied(false), 2000);
       } catch {
-        toast.error('Failed to copy');
+        toast.error("Couldn't copy", { description: 'Select the address and copy it manually.' });
       }
     }
   };
 
   if (loading) {
-    return <div className="flex justify-center py-12"><LoadingSpinner /></div>;
+    return (
+      <div className="space-y-6" aria-busy="true">
+        <PageHeader title="Checkout settings" description="Choose how you get paid for checkout payments." />
+        <div className="grid gap-6 lg:grid-cols-2">
+          {[0, 1].map((i) => (
+            <Card key={i} className="space-y-4 p-6 shadow-card">
+              <Skeleton className="h-5 w-40" />
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+            </Card>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  if (loadError) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Checkout settings" description="Choose how you get paid for checkout payments." />
+        <Card className="shadow-card"><ErrorState message={loadError} onRetry={loadData} /></Card>
+      </div>
+    );
   }
 
   // Country selection
   if (needsCountry) {
     return (
       <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold">Checkout Settings</h1>
-          <p className="text-sm text-muted-foreground">Configure how you receive payments</p>
-        </div>
-        <Card>
+        <PageHeader title="Checkout settings" description="Choose how you get paid for checkout payments." />
+        <Card className="shadow-card">
           <CardContent className="pt-6 space-y-4">
             <div className="flex items-center gap-3">
               <Globe className="h-5 w-5 text-muted-foreground" />
@@ -792,7 +743,7 @@ export function CheckoutSettingsPage() {
                   onClick={() => setSelectedCountry(code)}
                   className={cn(
                     'w-full flex items-center gap-3 p-3 rounded-lg border text-left',
-                    selectedCountry === code ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50'
+                    selectedCountry === code ? 'border-primary bg-brand-subtle' : 'border-border hover:bg-muted/50'
                   )}
                 >
                   <span className="text-xl">{config.flag}</span>
@@ -803,7 +754,7 @@ export function CheckoutSettingsPage() {
                        config.hasBank ? `Bank Transfer (${config.currency})` : `Mobile Money (${config.currency})`}
                     </div>
                   </div>
-                  {selectedCountry === code && <Check className="h-4 w-4 text-primary" />}
+                  {selectedCountry === code && <Check className="h-4 w-4 text-brand-text" />}
                 </button>
               ))}
             </div>
@@ -817,352 +768,432 @@ export function CheckoutSettingsPage() {
     );
   }
 
+  const resetBank = () => { setBankVerified(false); setAccountName(''); setBankVerifyError(''); };
+  const resetMomo = () => { setMomoVerified(false); setMomoAccountName(''); setMomoVerifyError(''); };
+
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Checkout Settings</h1>
-          <p className="text-sm text-muted-foreground">Configure how you receive payments</p>
-        </div>
-        <div className="flex items-center gap-2">
-          {countryConfig && (
-            <span className="text-sm text-muted-foreground">{countryConfig.flag} {countryConfig.name}</span>
-          )}
-          {settings?.is_enabled && (
-            <span className="text-xs font-medium px-2 py-1 rounded bg-green-50 text-green-600">Active</span>
-          )}
-        </div>
-      </div>
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Settlement Mode */}
-        <Card>
-          <CardContent className="pt-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-medium">Settlement Mode</h2>
-                <p className="text-sm text-muted-foreground">How you receive payments</p>
-              </div>
-              <span className={cn(
-                'text-xs font-medium px-2 py-1 rounded',
-                settlementMode === 'lightning' ? 'bg-amber-50 text-amber-600' : 'bg-blue-50 text-blue-600'
-              )}>
-                {settlementMode === 'lightning' ? 'Bitcoin' : countryConfig?.currency}
+    <div className="space-y-6 pb-24">
+      <PageHeader
+        title="Checkout settings"
+        description="Choose how you get paid for checkout payments, and where the money goes."
+        actions={
+          <>
+            {countryConfig && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border bg-card px-2.5 py-1 text-xs font-medium">
+                <span aria-hidden="true">{countryConfig.flag}</span>
+                {countryConfig.name} · {countryConfig.currency}
               </span>
-            </div>
+            )}
+            {settings?.is_enabled && <StatusBadge status="active" label="Checkout active" />}
+          </>
+        }
+      />
 
-            <div className="flex gap-2">
-              <button
-                onClick={() => setSettlementMode('lightning')}
-                className={cn(
-                  'flex-1 p-3 rounded-lg border text-left',
-                  settlementMode === 'lightning' ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50'
-                )}
-              >
-                <Zap className={cn('h-5 w-5 mb-1', settlementMode === 'lightning' ? 'text-primary' : 'text-muted-foreground')} />
-                <div className="font-medium text-sm">Keep as Bitcoin</div>
-                <div className="text-xs text-muted-foreground">0% fees</div>
-              </button>
-              <button
-                onClick={() => setSettlementMode('fiat')}
-                className={cn(
-                  'flex-1 p-3 rounded-lg border text-left',
-                  settlementMode === 'fiat' ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted/50'
-                )}
-              >
-                <Building2 className={cn('h-5 w-5 mb-1', settlementMode === 'fiat' ? 'text-primary' : 'text-muted-foreground')} />
-                <div className="font-medium text-sm">Convert to {countryConfig?.currency}</div>
-                <div className="text-xs text-muted-foreground">1.5% fee</div>
-              </button>
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Settlement */}
+        <Card className="self-start overflow-hidden shadow-card lg:col-span-2">
+          <SettingsSection
+            step={1}
+            title="How do you want to be paid?"
+            description="You can change this at any time. It applies to new payments."
+          >
+            <div role="radiogroup" aria-label="Settlement currency" className="grid gap-3 sm:grid-cols-2">
+              <ChoiceCard
+                selected={settlementMode === 'lightning'}
+                onSelect={() => setSettlementMode('lightning')}
+                icon={<Zap />}
+                title="Keep as Bitcoin"
+                badge="0% fees"
+                description="Payments stay in bitcoin. Settles instantly over Lightning."
+              />
+              <ChoiceCard
+                selected={settlementMode === 'fiat'}
+                onSelect={() => setSettlementMode('fiat')}
+                icon={<Building2 />}
+                title={`Convert to ${countryConfig?.currency ?? 'local currency'}`}
+                badge="1.5% fee"
+                description={`Paid out in ${countryConfig?.currency ?? 'local currency'} to ${countryConfig?.hasBank && countryConfig?.hasMomo ? 'a bank or mobile money account' : countryConfig?.hasBank ? 'a bank account' : 'a mobile money account'}.`}
+              />
             </div>
+          </SettingsSection>
 
-            {/* Lightning destination options */}
-            {settlementMode === 'lightning' && (
-              <div className="pt-4 border-t space-y-3">
-                <Label className="text-sm">Destination</Label>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setLightningDestination('platform')}
-                    className={cn(
-                      'flex-1 flex items-center gap-2 p-2 rounded border text-sm',
-                      lightningDestination === 'platform' ? 'border-primary bg-primary/5' : 'border-border'
-                    )}
-                  >
-                    <Wallet className="h-4 w-4" />
-                    Bitspenda Wallet
-                  </button>
-                  <button
-                    onClick={() => setLightningDestination('external')}
-                    className={cn(
-                      'flex-1 flex items-center gap-2 p-2 rounded border text-sm',
-                      lightningDestination === 'external' ? 'border-primary bg-primary/5' : 'border-border'
-                    )}
-                  >
-                    <Send className="h-4 w-4" />
-                    External Wallet
-                  </button>
+          <SettingsSection
+            step={2}
+            title={settlementMode === 'lightning' ? 'Where should the bitcoin go?' : 'Where should we send the money?'}
+            description={settlementMode === 'lightning' ? 'Keep it in your Bitspenda wallet or forward it to a wallet you control.' : 'We verify the account holder before the first payout.'}
+          >
+            {settlementMode === 'lightning' ? (
+              <div className="space-y-4">
+                <div role="radiogroup" aria-label="Bitcoin destination" className="grid gap-3 sm:grid-cols-2">
+                  <ChoiceCard compact selected={lightningDestination === 'platform'} onSelect={() => setLightningDestination('platform')} icon={<Wallet />} title="Bitspenda wallet" description="Spend, send or withdraw from your wallet." />
+                  <ChoiceCard compact selected={lightningDestination === 'external'} onSelect={() => setLightningDestination('external')} icon={<Send />} title="External wallet" description="Forward each payment to your own Lightning address." />
                 </div>
                 {lightningDestination === 'external' && (
-                  <div className="space-y-2">
-                    {externalLightningAddress ? (
-                      <div className="flex items-center justify-between p-2 bg-muted rounded">
-                        <span className="text-sm font-mono">{externalLightningAddress}</span>
+                  externalLightningAddress ? (
+                    <SavedAccount
+                      icon={<Zap />}
+                      title={externalLightningAddress}
+                      subtitle="External Lightning address"
+                      action={
                         <Button variant="ghost" size="sm" onClick={handleRemoveExternalAddress} disabled={savingExternalAddress}>
-                          {savingExternalAddress ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Remove'}
+                          {savingExternalAddress ? <Loader2 aria-label="Removing" className="h-4 w-4 animate-spin" /> : 'Remove'}
                         </Button>
-                      </div>
-                    ) : (
+                      }
+                    />
+                  ) : (
+                    <div className="space-y-2">
+                      <Label htmlFor="external-address">Your Lightning address</Label>
                       <div className="flex gap-2">
-                        <Input
-                          value={externalAddressInput}
-                          onChange={(e) => setExternalAddressInput(e.target.value)}
-                          placeholder="you@wallet.com"
-                          className="flex-1 font-mono text-sm"
-                        />
-                        <Button onClick={handleSaveExternalAddress} disabled={!externalAddressInput.trim() || savingExternalAddress} size="sm">
-                          {savingExternalAddress ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save'}
+                        <Input id="external-address" type="email" value={externalAddressInput} onChange={(e) => setExternalAddressInput(e.target.value)} placeholder="you@wallet.com" className="font-mono" autoComplete="off" />
+                        <Button variant="outline" onClick={handleSaveExternalAddress} disabled={!externalAddressInput.trim() || savingExternalAddress}>
+                          {savingExternalAddress ? <Loader2 aria-label="Saving" className="h-4 w-4 animate-spin" /> : 'Save'}
                         </Button>
                       </div>
-                    )}
-                  </div>
+                      <p className="text-xs text-muted-foreground">Works with Phoenix, Wallet of Satoshi, Zeus and other Lightning wallets.</p>
+                    </div>
+                  )
                 )}
               </div>
-            )}
-
-            {/* Fiat destination options */}
-            {settlementMode === 'fiat' && countryConfig && (
-              <div className="pt-4 border-t space-y-3">
+            ) : countryConfig ? (
+              <div className="space-y-5">
                 {countryConfig.hasBank && countryConfig.hasMomo && (
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => setFiatDestination('bank')}
-                      className={cn(
-                        'flex-1 flex items-center gap-2 p-2 rounded border text-sm',
-                        fiatDestination === 'bank' ? 'border-primary bg-primary/5' : 'border-border'
-                      )}
-                    >
-                      <Building2 className="h-4 w-4" />
-                      Bank
-                    </button>
-                    <button
-                      onClick={() => setFiatDestination('momo')}
-                      className={cn(
-                        'flex-1 flex items-center gap-2 p-2 rounded border text-sm',
-                        fiatDestination === 'momo' ? 'border-primary bg-primary/5' : 'border-border'
-                      )}
-                    >
-                      <Smartphone className="h-4 w-4" />
-                      Mobile Money
-                    </button>
+                  <div className="inline-flex rounded-lg bg-muted p-1" role="group" aria-label="Payout method">
+                    {([['bank', 'Bank', Building2], ['momo', 'Mobile Money', Smartphone]] as const).map(([value, label, Icon]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={fiatDestination === value}
+                        onClick={() => setFiatDestination(value)}
+                        className={cn(
+                          'flex items-center gap-2 rounded-md px-4 py-1.5 text-sm font-medium transition-colors',
+                          fiatDestination === value ? 'bg-card text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground',
+                        )}
+                      >
+                        <Icon aria-hidden="true" className="h-4 w-4" />
+                        {label}
+                      </button>
+                    ))}
                   </div>
                 )}
 
-                {/* Bank form */}
-                {countryConfig.hasBank && (fiatDestination === 'bank' || !countryConfig.hasMomo) && (
-                  <div className="space-y-3">
-                    {bankVerified && accountName ? (
-                      <div className="flex items-center justify-between p-3 bg-green-50 border border-green-200 rounded-lg">
-                        <div className="flex items-center gap-2">
-                          <CheckCircle className="h-4 w-4 text-green-600" />
-                          <div>
-                            <div className="text-sm font-medium">{accountName}</div>
-                            <div className="text-xs text-muted-foreground">
-                              {banks.find(b => b.code === bankCode)?.name} • ****{accountNumber.slice(-4)}
-                            </div>
-                          </div>
-                        </div>
+                {effectiveFiatDestination === 'bank' ? (
+                  bankVerified && accountName ? (
+                    <SavedAccount
+                      icon={<CheckCircle />}
+                      tone="positive"
+                      title={accountName}
+                      subtitle={`${bankName ?? 'Bank'} · ••••${accountNumber.slice(-4)}`}
+                      action={
                         <Button variant="ghost" size="sm" onClick={handleRemoveBankClick} disabled={removingBank}>
-                          {removingBank ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Remove'}
+                          {removingBank ? <Loader2 aria-label="Removing" className="h-4 w-4 animate-spin" /> : settings?.account_number ? 'Remove' : 'Change'}
                         </Button>
+                      }
+                    />
+                  ) : (
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="space-y-2">
+                        <span className="text-sm font-medium">Bank</span>
+                        <BankSelector banks={banks} loading={loadingBanks} selectedCode={bankCode} onSelect={(c) => { setBankCode(c); resetBank(); }} />
                       </div>
-                    ) : (
-                      <>
-                        <BankSelector banks={banks} loading={loadingBanks} selectedCode={bankCode}
-                          onSelect={(c) => { setBankCode(c); setBankVerified(false); setAccountName(''); }} />
+                      <div className="space-y-2">
+                        <Label htmlFor="bank-account-number">Account number</Label>
                         <Input
+                          id="bank-account-number"
                           value={accountNumber}
                           onChange={(e) => {
                             const v = country === 'GH' ? e.target.value.replace(/[^a-zA-Z0-9]/g, '') : e.target.value.replace(/\D/g, '');
-                            setAccountNumber(v); setBankVerified(false); setAccountName('');
+                            setAccountNumber(v);
+                            resetBank();
                           }}
                           placeholder={country === 'GH' ? 'Account number' : '0123456789'}
+                          aria-label="Bank account number"
+                          aria-invalid={!!bankVerifyError}
+                          aria-describedby="bank-account-status"
+                          inputMode={country === 'GH' ? 'text' : 'numeric'}
+                          maxLength={country === 'GH' ? 20 : 10}
                           className="font-mono"
                         />
-                        {verifyingBank && (
-                          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                            Verifying...
-                          </div>
-                        )}
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {/* MoMo form */}
-                {countryConfig.hasMomo && (fiatDestination === 'momo' || !countryConfig.hasBank) && (
-                  <div className="space-y-3">
-                    {momoVerified && momoAccountName ? (
-                      <div className="flex items-center justify-between p-3 bg-green-50 border border-green-200 rounded-lg">
-                        <div className="flex items-center gap-2">
-                          <CheckCircle className="h-4 w-4 text-green-600" />
-                          <div>
-                            <div className="text-sm font-medium">{momoAccountName}</div>
-                            <div className="text-xs text-muted-foreground">
-                              {countryConfig.momoProviders.find(p => p.code === momoProvider)?.name} • ****{momoNumber.slice(-4)}
-                            </div>
-                          </div>
-                        </div>
-                        <Button variant="ghost" size="sm" onClick={handleRemoveMomoClick} disabled={removingMomo}>
-                          {removingMomo ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Remove'}
-                        </Button>
                       </div>
-                    ) : (
-                      <>
-                        <ProviderSelector
-                          providers={countryConfig.momoProviders}
-                          selectedCode={momoProvider}
-                          onSelect={(c) => { setMomoProvider(c); setMomoVerified(false); setMomoAccountName(''); }}
-                        />
-                        <Input
-                          value={momoNumber}
-                          onChange={(e) => { setMomoNumber(e.target.value); setMomoVerified(false); setMomoAccountName(''); }}
-                          placeholder="0249013159"
-                          className="font-mono"
-                        />
-                        {verifyingMomo && (
-                          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                            Verifying...
-                          </div>
-                        )}
-                      </>
-                    )}
+                      <VerifyStatus
+                        id="bank-account-status"
+                        verifying={verifyingBank}
+                        error={bankVerifyError}
+                        canVerify={canVerifyBank}
+                        onRetry={handleVerifyBank}
+                        hint={country === 'GH' ? 'We look up the account holder as soon as you finish typing.' : 'Enter the 10-digit NUBAN. We look up the account holder automatically.'}
+                      />
+                    </div>
+                  )
+                ) : momoVerified && momoAccountName ? (
+                  <SavedAccount
+                    icon={<CheckCircle />}
+                    tone="positive"
+                    title={momoAccountName}
+                    subtitle={`${momoProviderName ?? 'Mobile money'} · ••••${momoNumber.slice(-4)}`}
+                    action={
+                      <Button variant="ghost" size="sm" onClick={handleRemoveMomoClick} disabled={removingMomo}>
+                        {removingMomo ? <Loader2 aria-label="Removing" className="h-4 w-4 animate-spin" /> : settings?.momo_number ? 'Remove' : 'Change'}
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <span className="text-sm font-medium">Provider</span>
+                      <ProviderSelector providers={countryConfig.momoProviders} selectedCode={momoProvider} onSelect={(c) => { setMomoProvider(c); resetMomo(); }} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="momo-number">Mobile money number</Label>
+                      <Input
+                        id="momo-number"
+                        value={momoNumber}
+                        onChange={(e) => { setMomoNumber(e.target.value.replace(/[^\d+]/g, '')); resetMomo(); }}
+                        placeholder="0241234567"
+                        aria-label="Mobile money number"
+                        aria-invalid={!!momoVerifyError}
+                        aria-describedby="momo-status"
+                        inputMode="tel"
+                        className="font-mono"
+                      />
+                    </div>
+                    <VerifyStatus
+                      id="momo-status"
+                      verifying={verifyingMomo}
+                      error={momoVerifyError}
+                      canVerify={canVerifyMomo}
+                      onRetry={handleVerifyMomo}
+                      hint={canVerifyMomo ? 'We look up the account holder as soon as you finish typing.' : 'Double-check the number: payouts go to it directly.'}
+                    />
                   </div>
                 )}
 
-                {/* Payout timing */}
                 <div className="space-y-2">
-                  <Label className="text-sm">Payout Timing</Label>
-                  <div className="flex gap-2">
-                    {(['instant', 'daily', 'weekly'] as PayoutTiming[]).map((t) => (
+                  <p className="text-sm font-medium" id="timing-label">Payout timing</p>
+                  <div role="group" aria-labelledby="timing-label" className="grid grid-cols-3 gap-2">
+                    {([
+                      ['instant', 'Instant', 'After each payment'],
+                      ['daily', 'Daily', 'Once a day'],
+                      ['weekly', 'Weekly', 'Once a week'],
+                    ] as const).map(([value, label, hint]) => (
                       <button
-                        key={t}
-                        onClick={() => setPayoutTiming(t)}
+                        key={value}
+                        type="button"
+                        aria-pressed={payoutTiming === value}
+                        onClick={() => setPayoutTiming(value)}
                         className={cn(
-                          'flex-1 p-2 rounded border text-center text-sm',
-                          payoutTiming === t ? 'border-primary bg-primary/5' : 'border-border'
+                          'rounded-lg border p-3 text-left transition-colors',
+                          payoutTiming === value ? 'border-brand/60 bg-brand-subtle' : 'border-border hover:bg-muted/50',
                         )}
                       >
-                        <Clock className={cn('h-4 w-4 mx-auto mb-1', payoutTiming === t ? 'text-primary' : 'text-muted-foreground')} />
-                        <span className="capitalize">{t}</span>
+                        <span className="flex items-center gap-1.5 text-sm font-medium">
+                          <Clock aria-hidden="true" className={cn('h-3.5 w-3.5', payoutTiming === value ? 'text-brand-text' : 'text-muted-foreground')} />
+                          {label}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">{hint}</span>
                       </button>
                     ))}
                   </div>
                 </div>
               </div>
-            )}
+            ) : null}
+          </SettingsSection>
 
-            <Button onClick={handleSaveSettings} disabled={saving} className="w-full">
-              {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Check className="h-4 w-4 mr-2" />}
-              Save Settings
-            </Button>
-          </CardContent>
-        </Card>
-
-        {/* Lightning Address */}
-        <Card>
-          <CardContent className="pt-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-medium">Lightning Address</h2>
-                <p className="text-sm text-muted-foreground">Accept payments from any wallet</p>
-              </div>
-              {lightningAddress && (
-                <span className={cn(
-                  'text-xs font-medium px-2 py-1 rounded',
-                  lightningAddressEnabled ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-500'
-                )}>
-                  {lightningAddressEnabled ? 'Active' : 'Disabled'}
-                </span>
-              )}
+          {/* Summary + save */}
+          <div className="sticky bottom-0 flex flex-col gap-3 border-t bg-card/95 px-6 py-4 backdrop-blur sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm text-foreground" aria-live="polite">{settlementSummary}</p>
+              {isDirty && <p className="mt-0.5 text-xs font-medium text-warning">You have unsaved changes</p>}
             </div>
-
-            {lightningAddress ? (
-              <>
-                <button
-                  onClick={copyAddress}
-                  className="w-full flex items-center justify-between p-3 bg-muted/50 rounded-lg border hover:bg-muted transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <Zap className="h-5 w-5 text-amber-500" />
-                    <span className="font-mono text-sm">{lightningAddress}@{DOMAIN}</span>
-                  </div>
-                  {copied ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4 text-muted-foreground" />}
-                </button>
-
-                {lightningAddressEnabled ? (
-                  <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setShowSticker(true)}>
-                      <Printer className="h-4 w-4 mr-1" />
-                      Print Sticker
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={handleRemoveLightningClick} disabled={savingLightningAddress}>
-                      {savingLightningAddress ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Disable'}
-                    </Button>
-                  </div>
-                ) : (
-                  <Button onClick={handleClaimLightningAddress} disabled={savingLightningAddress} size="sm">
-                    {savingLightningAddress ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Zap className="h-4 w-4 mr-2" />}
-                    Enable
-                  </Button>
-                )}
-              </>
-            ) : (
-              <div className="space-y-3">
-                <div className="flex">
-                  <Input
-                    value={lightningAddressInput}
-                    onChange={(e) => setLightningAddressInput(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, ''))}
-                    placeholder="yourname"
-                    className="rounded-r-none font-mono"
-                  />
-                  <div className="flex items-center px-3 border border-l-0 rounded-r-md bg-muted text-sm text-muted-foreground">
-                    @{DOMAIN}
-                  </div>
-                </div>
-                <Button onClick={handleClaimLightningAddress} disabled={!lightningAddressInput.trim() || savingLightningAddress} className="w-full">
-                  {savingLightningAddress ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Zap className="h-4 w-4 mr-2" />}
-                  Claim Address
-                </Button>
-              </div>
-            )}
-
-            <p className="text-xs text-muted-foreground">
-              Share on receipts, business cards, or social media. Works with Phoenix, Zeus, Cash App, and more.
-            </p>
-          </CardContent>
+            <Button onClick={handleSaveSettings} disabled={saving || !isDirty} className="sm:min-w-40">
+              {saving ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Check aria-hidden="true" className="h-4 w-4" />}
+              {saving ? 'Saving…' : 'Save Settings'}
+            </Button>
+          </div>
         </Card>
+
+        <div className="space-y-6 self-start">
+          {/* Lightning Address */}
+          <Card className="shadow-card">
+            <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
+              <div>
+                <h2 className="font-heading text-base font-semibold">Lightning Address</h2>
+                <p className="mt-0.5 text-sm text-muted-foreground">A simple address any wallet can pay.</p>
+              </div>
+              {lightningAddress && <StatusBadge status={lightningAddressEnabled ? 'active' : 'inactive'} label={lightningAddressEnabled ? 'Active' : 'Disabled'} />}
+            </div>
+            <div className="space-y-4 p-5">
+              {lightningAddress ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={copyAddress}
+                    aria-label={`Copy ${lightningAddress}@${DOMAIN}`}
+                    className="flex w-full items-center justify-between gap-2 rounded-lg border bg-muted/40 p-3 text-left transition-colors hover:bg-muted"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Zap aria-hidden="true" className="h-4 w-4 shrink-0 text-brand-text" />
+                      <span className="truncate font-mono text-sm">{lightningAddress}@{DOMAIN}</span>
+                    </span>
+                    {copied ? <Check aria-hidden="true" className="h-4 w-4 text-positive" /> : <Copy aria-hidden="true" className="h-4 w-4 text-muted-foreground" />}
+                  </button>
+                  {lightningAddressEnabled ? (
+                    <div className="flex gap-2">
+                      <Button variant="outline" size="sm" className="flex-1" onClick={() => setShowSticker(true)}>
+                        <Printer aria-hidden="true" className="h-4 w-4" />
+                        Print sticker
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={handleRemoveLightningClick} disabled={savingLightningAddress} className="text-negative hover:bg-negative-subtle">
+                        {savingLightningAddress ? <Loader2 aria-label="Disabling" className="h-4 w-4 animate-spin" /> : 'Disable'}
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button onClick={handleClaimLightningAddress} disabled={savingLightningAddress} className="w-full">
+                      {savingLightningAddress ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Zap aria-hidden="true" className="h-4 w-4" />}
+                      Enable address
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <div className="space-y-3">
+                  <Label htmlFor="ln-address">Choose your address</Label>
+                  <div className="flex">
+                    <Input
+                      id="ln-address"
+                      value={lightningAddressInput}
+                      onChange={(e) => setLightningAddressInput(e.target.value.toLowerCase().replace(/[^a-z0-9]/g, ''))}
+                      placeholder="yourname"
+                      className="rounded-r-none font-mono"
+                      aria-describedby="ln-address-hint"
+                    />
+                    <span className="flex items-center rounded-r-md border border-l-0 border-input bg-muted px-3 text-sm text-muted-foreground">@{DOMAIN}</span>
+                  </div>
+                  <p id="ln-address-hint" className="text-xs text-muted-foreground">Lowercase letters and numbers only.</p>
+                  <Button onClick={handleClaimLightningAddress} disabled={!lightningAddressInput.trim() || savingLightningAddress} className="w-full">
+                    {savingLightningAddress ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Zap aria-hidden="true" className="h-4 w-4" />}
+                    Claim address
+                  </Button>
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground">Share it on receipts, business cards or social media. Works with Phoenix, Zeus, Cash App and more.</p>
+            </div>
+          </Card>
+
+          {/* Fees explainer */}
+          <Card className="shadow-card">
+            <div className="border-b px-5 py-4">
+              <h2 className="font-heading text-base font-semibold">Fees and timing</h2>
+            </div>
+            <dl className="divide-y px-5 text-sm">
+              <div className="flex items-center justify-between py-3">
+                <dt className="text-muted-foreground">Keep as Bitcoin</dt>
+                <dd className="num font-medium">0% · instant</dd>
+              </div>
+              <div className="flex items-center justify-between py-3">
+                <dt className="text-muted-foreground">Convert to {countryConfig?.currency ?? 'local currency'}</dt>
+                <dd className="num font-medium">1.5% per payout</dd>
+              </div>
+              <div className="flex items-center justify-between py-3">
+                <dt className="text-muted-foreground">Daily / weekly payouts</dt>
+                <dd className="font-medium">Batched, same fee</dd>
+              </div>
+            </dl>
+          </Card>
+        </div>
       </div>
 
-      {/* Modals */}
       {showSticker && lightningAddress && (
-        <PrintableSticker
-          lightningAddress={lightningAddress}
-          businessName={businessName || lightningAddress}
-          onClose={() => setShowSticker(false)}
-        />
+        <PrintableSticker lightningAddress={lightningAddress} businessName={businessName || lightningAddress} onClose={() => setShowSticker(false)} />
       )}
 
       <VerificationDialog
         isOpen={showVerifyDialog}
         onClose={() => { setShowVerifyDialog(false); setVerifyAction(null); }}
         onVerified={handleVerifiedRemove}
-        title={verifyAction === 'bank' ? 'Remove Bank Account' : verifyAction === 'momo' ? 'Remove Mobile Money' : 'Disable Lightning Address'}
-        description={verifyAction === 'lightning' ? 'Verify your identity to disable Lightning Address.' : 'Verify your identity to remove this payment method.'}
+        title={verifyAction === 'bank' ? 'Remove bank account' : verifyAction === 'momo' ? 'Remove mobile money account' : 'Disable Lightning Address'}
+        description={verifyAction === 'lightning' ? 'Verify your identity to disable your Lightning Address.' : 'Verify your identity to remove this payout account.'}
         mfaStatus={mfaStatus}
-        actionText={verifyAction === 'lightning' ? 'Verify & Disable' : 'Verify & Remove'}
+        actionText={verifyAction === 'lightning' ? 'Verify and disable' : 'Verify and remove'}
       />
+    </div>
+  );
+}
+
+function SettingsSection({ step, title, description, children }: { step: number; title: string; description?: string; children: React.ReactNode }) {
+  return (
+    <section className="border-b px-6 py-6 last:border-b-0">
+      <div className="mb-4 flex gap-3">
+        <span aria-hidden="true" className="num flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{step}</span>
+        <div>
+          <h2 className="font-heading text-base font-semibold leading-6">{title}</h2>
+          {description && <p className="mt-0.5 text-sm text-muted-foreground">{description}</p>}
+        </div>
+      </div>
+      <div className="sm:pl-9">{children}</div>
+    </section>
+  );
+}
+
+function ChoiceCard({ selected, onSelect, icon, title, description, badge, compact }: {
+  selected: boolean; onSelect: () => void; icon: React.ReactNode; title: string; description: string; badge?: string; compact?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onSelect}
+      className={cn(
+        'relative flex w-full gap-3 rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        compact ? 'p-3' : 'p-4',
+        selected ? 'border-brand/60 bg-brand-subtle' : 'border-border hover:border-input hover:bg-muted/40',
+      )}
+    >
+      <span aria-hidden="true" className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg [&_svg]:h-4 [&_svg]:w-4', selected ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}>
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-sm font-semibold">{title}</span>
+          {badge && <span className="num rounded-full bg-card px-2 py-0.5 text-xs font-medium text-muted-foreground ring-1 ring-border">{badge}</span>}
+        </span>
+        <span className="mt-1 block text-xs text-muted-foreground">{description}</span>
+      </span>
+      <span aria-hidden="true" className={cn('absolute right-3 top-3 hidden h-4 w-4 rounded-full border-2', selected ? 'border-primary bg-primary' : 'border-input')} />
+    </button>
+  );
+}
+
+function SavedAccount({ icon, title, subtitle, action, tone }: { icon: React.ReactNode; title: string; subtitle: string; action?: React.ReactNode; tone?: 'positive' }) {
+  return (
+    <div className={cn('flex items-center justify-between gap-3 rounded-xl border p-4', tone === 'positive' ? 'border-positive/25 bg-positive-subtle' : 'bg-muted/40')}>
+      <div className="flex min-w-0 items-center gap-3">
+        <span aria-hidden="true" className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-card [&_svg]:h-4 [&_svg]:w-4', tone === 'positive' ? 'text-positive' : 'text-brand-text')}>{icon}</span>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-foreground">{title}</p>
+          <p className="num truncate text-xs text-muted-foreground">{subtitle}</p>
+        </div>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function VerifyStatus({ id, verifying, error, canVerify, onRetry, hint }: { id: string; verifying: boolean; error: string; canVerify: boolean; onRetry: () => void; hint: string }) {
+  return (
+    <div id={id} className="sm:col-span-2" aria-live="polite">
+      {verifying ? (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+          Looking up the account holder…
+        </p>
+      ) : error ? (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-lg border border-negative/25 bg-negative-subtle px-3 py-2 text-sm text-negative-subtle-foreground">
+          <span>{error}</span>
+          {canVerify && <Button type="button" variant="outline" size="sm" onClick={onRetry}>Try again</Button>}
+        </div>
+      ) : (
+        <p className="text-xs text-muted-foreground">{hint}</p>
+      )}
     </div>
   );
 }

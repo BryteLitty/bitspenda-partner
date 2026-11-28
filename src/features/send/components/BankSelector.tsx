@@ -99,12 +99,12 @@ export function BankSelector({ banks, loading, selectedCode, onSelect }: BankSel
                       }}
                       className={cn(
                         'w-full px-3 py-2.5 text-left text-sm flex items-center justify-between hover:bg-muted transition-colors',
-                        bank.code === selectedCode && 'bg-primary/10 text-primary font-medium'
+                        bank.code === selectedCode && 'bg-brand-subtle text-brand-text font-medium'
                       )}
                     >
                       <span>{bank.name}</span>
                       {bank.code === selectedCode && (
-                        <Check className="h-4 w-4 text-primary" />
+                        <Check className="h-4 w-4 text-brand-text" />
                       )}
                     </button>
                   ))}

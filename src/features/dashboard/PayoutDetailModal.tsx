@@ -1,97 +1,53 @@
-import { X, Copy, Check } from 'lucide-react';
 import { useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogBody, DialogFooter, DialogClose } from '@/components/ui/dialog';
+import { StatusBadge } from '@/components/ui/status-badge';
+import { CopyButton } from '@/components/shared/CopyButton';
 import type { Payout } from '@/types/payout';
+import { formatUsd, formatCurrency, formatDateTime, formatSats, formatNumber, humanizeEnum } from '@/lib/format';
 
 interface PayoutDetailModalProps {
   payout: Payout;
   onClose: () => void;
 }
 
-const STATUS_STYLES: Record<string, string> = {
-  completed: 'bg-green-50 text-green-700 border-green-200',
-  processing: 'bg-blue-50 text-blue-700 border-blue-200',
-  awaiting_payment: 'bg-amber-50 text-amber-700 border-amber-200',
-  quote: 'bg-gray-100 text-gray-600 border-gray-200',
-  failed: 'bg-red-50 text-red-700 border-red-200',
-  expired: 'bg-gray-100 text-gray-500 border-gray-200',
-  cancelled: 'bg-gray-100 text-gray-500 border-gray-200',
-};
-
-function formatDateTime(dateStr: string): string {
-  return new Date(dateStr).toLocaleString();
-}
-
-function DetailRow({ label, value, copyable }: { label: string; value?: string | null; copyable?: boolean }) {
-  const [copied, setCopied] = useState(false);
-
+function DetailRow({ label, value, copyable, mono }: { label: string; value?: string | null; copyable?: boolean; mono?: boolean }) {
   if (!value) return null;
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(value);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
   return (
-    <div className="flex justify-between py-2 border-b border-gray-100 last:border-0">
-      <span className="text-sm text-muted-foreground">{label}</span>
-      <div className="flex items-center gap-2">
-        <span className="text-sm font-medium text-right max-w-[200px] truncate">{value}</span>
-        {copyable && (
-          <button onClick={handleCopy} className="text-muted-foreground hover:text-foreground">
-            {copied ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
-          </button>
-        )}
-      </div>
+    <div className="flex items-center justify-between gap-4 py-2">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="flex min-w-0 items-center gap-1">
+        <span className={`num truncate text-right text-sm font-medium ${mono ? 'font-mono text-xs' : ''}`}>{value}</span>
+        {copyable && <CopyButton value={value} label={label} />}
+      </dd>
     </div>
   );
 }
 
-function InvoiceDisplay({ invoice }: { invoice: string }) {
-  const [copied, setCopied] = useState(false);
-  const [expanded, setExpanded] = useState(false);
-
-  const handleCopy = () => {
-    navigator.clipboard.writeText(invoice);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-2">
+    <section className="mt-5 first:mt-0">
+      <h3 className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</h3>
+      <dl className="divide-y">{children}</dl>
+    </section>
+  );
+}
+
+function InvoiceDisplay({ invoice }: { invoice: string }) {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <div className="space-y-2 py-2">
       <div className="flex items-center justify-between">
-        <span className="text-sm text-muted-foreground">Lightning Invoice</span>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setExpanded(!expanded)}
-            className="text-xs text-blue-600 hover:text-blue-700"
-          >
+        <span className="text-sm text-muted-foreground">Lightning invoice</span>
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" size="sm" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
             {expanded ? 'Collapse' : 'Expand'}
-          </button>
-          <button
-            onClick={handleCopy}
-            className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded border hover:bg-gray-50"
-          >
-            {copied ? (
-              <>
-                <Check className="h-3 w-3 text-green-600" />
-                <span className="text-green-600">Copied!</span>
-              </>
-            ) : (
-              <>
-                <Copy className="h-3 w-3" />
-                <span>Copy</span>
-              </>
-            )}
-          </button>
+          </Button>
+          <CopyButton value={invoice} label="Invoice" showText />
         </div>
       </div>
-      <div
-        className={`p-3 bg-gray-50 rounded-lg border text-xs font-mono break-all ${
-          expanded ? 'max-h-48 overflow-y-auto' : 'max-h-20 overflow-hidden'
-        }`}
-      >
+      <div className={`break-all rounded-lg border bg-muted p-3 font-mono text-xs ${expanded ? 'max-h-48 overflow-y-auto' : 'max-h-20 overflow-hidden'}`}>
         {invoice}
       </div>
     </div>
@@ -99,109 +55,72 @@ function InvoiceDisplay({ invoice }: { invoice: string }) {
 }
 
 export function PayoutDetailModal({ payout, onClose }: PayoutDetailModalProps) {
+  const reference = payout.tenant_reference || payout.reference;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative bg-white rounded-xl shadow-xl w-full max-w-lg mx-4 max-h-[90vh] overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b">
-          <h2 className="text-lg font-semibold">Transaction Details</h2>
-          <button onClick={onClose} className="p-1 rounded-lg hover:bg-gray-100">
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-
-        {/* Content */}
-        <div className="p-4 overflow-y-auto max-h-[calc(90vh-120px)]">
-          {/* Status Badge */}
-          <div className="flex justify-center mb-4">
-            <span className={`text-sm font-medium px-3 py-1.5 rounded-full border ${STATUS_STYLES[payout.status] || 'bg-gray-100 text-gray-600 border-gray-200'}`}>
-              {payout.status.replace('_', ' ')}
-            </span>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Payout details</DialogTitle>
+          <DialogDescription>{reference ? `Reference ${reference}` : `Quote ${payout.quote_id}`}</DialogDescription>
+        </DialogHeader>
+        <DialogBody>
+          <div className="mb-5 flex flex-col items-center gap-2 rounded-lg bg-muted/60 px-4 py-5 text-center">
+            <StatusBadge status={payout.status} />
+            <p className="num font-heading text-3xl font-semibold tracking-tight">{formatUsd(payout.usd_amount ?? payout.amount)}</p>
+            <p className="num text-sm text-muted-foreground">{formatCurrency(payout.settlement_amount, payout.to_currency)} to recipient</p>
           </div>
 
-          {/* Amount Section */}
-          <div className="text-center mb-6">
-            <p className="text-3xl font-bold">
-              ${payout.usd_amount || payout.amount}
-            </p>
-            <p className="text-sm text-muted-foreground mt-1">
-              {payout.settlement_amount} {payout.to_currency}
-            </p>
-          </div>
-
-          {/* Error Message */}
           {payout.error_message && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
-              <p className="text-sm text-red-700">{payout.error_message}</p>
+            <div role="alert" className="mb-5 flex gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
+              <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+              {payout.error_message}
             </div>
           )}
 
-          {/* Details */}
-          <div className="space-y-1">
-            <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Transaction Info</h3>
-            <DetailRow label="Reference" value={payout.tenant_reference || payout.reference} copyable />
-            <DetailRow label="Quote ID" value={payout.quote_id} copyable />
-            <DetailRow label="External ID" value={payout.external_id} copyable />
+          <Section title="Transaction">
+            <DetailRow label="Reference" value={reference} copyable />
+            <DetailRow label="Quote ID" value={payout.quote_id} copyable mono />
+            <DetailRow label="External ID" value={payout.external_id} copyable mono />
             <DetailRow label="Country" value={payout.country} />
-            <DetailRow label="Source" value={payout.source} />
+            <DetailRow label="Source" value={payout.source ? humanizeEnum(payout.source) : null} />
             {payout.exchange_rate && (
-              <DetailRow label="Exchange Rate" value={`1 USD = ${payout.exchange_rate.rate} ${payout.to_currency}`} />
+              <DetailRow label="Exchange rate" value={`1 USD = ${formatNumber(payout.exchange_rate.rate, 2)} ${payout.to_currency}`} />
             )}
-            <DetailRow label="Fees" value={`$${payout.fees}`} />
-          </div>
+            <DetailRow label="Fees" value={formatUsd(payout.fees)} />
+            {payout.total_amount && <DetailRow label="Total charged" value={formatUsd(payout.total_amount)} />}
+          </Section>
 
-          {/* Beneficiary */}
           {payout.beneficiary && (
-            <div className="mt-4 space-y-1">
-              <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Beneficiary</h3>
-              <DetailRow label="Type" value={payout.beneficiary.type?.replace('_', ' ')} />
-              <DetailRow label="Account" value={payout.beneficiary.account_number} copyable />
+            <Section title="Recipient">
+              <DetailRow label="Type" value={humanizeEnum(payout.beneficiary.type)} />
               <DetailRow label="Name" value={payout.beneficiary.account_name} />
-              {payout.beneficiary.bank_code && (
-                <DetailRow label="Bank Code" value={payout.beneficiary.bank_code} />
-              )}
-              {payout.beneficiary.network && (
-                <DetailRow label="Network" value={payout.beneficiary.network} />
-              )}
-            </div>
+              <DetailRow label="Account" value={payout.beneficiary.account_number} copyable />
+              <DetailRow label="Bank code" value={payout.beneficiary.bank_code} />
+              <DetailRow label="Network" value={payout.beneficiary.network} />
+            </Section>
           )}
 
-          {/* Lightning Invoice */}
           {payout.customer_invoice && (
-            <div className="mt-4 space-y-2">
-              <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Payment</h3>
-              <DetailRow label="Sats" value={payout.customer_sats} />
+            <Section title="Payment">
+              <DetailRow label="Amount" value={payout.customer_sats ? formatSats(payout.customer_sats) : null} />
               <InvoiceDisplay invoice={payout.customer_invoice} />
-            </div>
+            </Section>
           )}
 
-          {/* Timestamps */}
-          <div className="mt-4 space-y-1">
-            <h3 className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-2">Timeline</h3>
+          <Section title="Timeline">
             <DetailRow label="Created" value={formatDateTime(payout.created_at)} />
-            {payout.initialized_at && (
-              <DetailRow label="Initialized" value={formatDateTime(payout.initialized_at)} />
-            )}
-            {payout.finalized_at && (
-              <DetailRow label="Finalized" value={formatDateTime(payout.finalized_at)} />
-            )}
-            {payout.completed_at && (
-              <DetailRow label="Completed" value={formatDateTime(payout.completed_at)} />
-            )}
-            {payout.expires_at && (
-              <DetailRow label="Expires" value={formatDateTime(payout.expires_at)} />
-            )}
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="p-4 border-t">
-          <Button variant="outline" className="w-full" onClick={onClose}>
-            Close
-          </Button>
-        </div>
-      </div>
-    </div>
+            {payout.initialized_at && <DetailRow label="Initialized" value={formatDateTime(payout.initialized_at)} />}
+            {payout.finalized_at && <DetailRow label="Finalized" value={formatDateTime(payout.finalized_at)} />}
+            {payout.completed_at && <DetailRow label="Completed" value={formatDateTime(payout.completed_at)} />}
+            {payout.expires_at && <DetailRow label="Expires" value={formatDateTime(payout.expires_at)} />}
+          </Section>
+        </DialogBody>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline">Close</Button>
+          </DialogClose>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

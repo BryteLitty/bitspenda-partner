@@ -58,7 +58,7 @@ export function AmountStep({
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
         </div>

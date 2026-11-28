@@ -17,10 +17,10 @@ export function PayoutStatusDisplay({ status, result, currencySymbol, accountNum
     case 'completed':
       return (
         <StatusCard
-          icon={<CheckCircle className="h-8 w-8 text-green-600" />}
-          bgColor="bg-green-100"
+          icon={<CheckCircle className="h-8 w-8 text-positive" />}
+          bgColor="bg-positive-subtle"
           title="Payout Complete!"
-          titleColor="text-green-600"
+          titleColor="text-positive"
           message={`${amount} sent to ${accountNumber}`}
         />
       );
@@ -28,10 +28,10 @@ export function PayoutStatusDisplay({ status, result, currencySymbol, accountNum
     case 'failed':
       return (
         <StatusCard
-          icon={<XCircle className="h-8 w-8 text-red-600" />}
-          bgColor="bg-red-100"
+          icon={<XCircle className="h-8 w-8 text-negative" />}
+          bgColor="bg-negative-subtle"
           title="Payout Failed"
-          titleColor="text-red-600"
+          titleColor="text-negative"
           message={result.error_message || 'Something went wrong'}
         />
       );
@@ -39,10 +39,10 @@ export function PayoutStatusDisplay({ status, result, currencySymbol, accountNum
     case 'processing':
       return (
         <StatusCard
-          icon={<Loader2 className="h-8 w-8 text-orange-600 animate-spin" />}
-          bgColor="bg-orange-100"
+          icon={<Loader2 className="h-8 w-8 text-warning animate-spin" />}
+          bgColor="bg-warning-subtle"
           title="Processing Payout"
-          titleColor="text-orange-600"
+          titleColor="text-warning"
           message={`Sending ${amount} to ${accountNumber}...`}
         />
       );
@@ -50,10 +50,10 @@ export function PayoutStatusDisplay({ status, result, currencySymbol, accountNum
     case 'expired':
       return (
         <StatusCard
-          icon={<Clock className="h-8 w-8 text-gray-500" />}
-          bgColor="bg-gray-100"
+          icon={<Clock className="h-8 w-8 text-muted-foreground" />}
+          bgColor="bg-muted"
           title="Invoice Expired"
-          titleColor="text-gray-600"
+          titleColor="text-muted-foreground"
           message="The payment window has closed. Please create a new payout."
         />
       );
@@ -86,10 +86,10 @@ function StatusCard({ icon, bgColor, title, titleColor, message }: StatusCardPro
 export function NoInvoiceDisplay() {
   return (
     <StatusCard
-      icon={<AlertCircle className="h-8 w-8 text-orange-600" />}
-      bgColor="bg-orange-100"
+      icon={<AlertCircle className="h-8 w-8 text-warning" />}
+      bgColor="bg-warning-subtle"
       title="No Invoice Generated"
-      titleColor="text-orange-600"
+      titleColor="text-warning"
       message="Please try again or contact support"
     />
   );

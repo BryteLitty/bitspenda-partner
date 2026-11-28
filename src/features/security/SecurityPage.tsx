@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { formatDate } from '@/lib/format';
+import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -8,6 +10,7 @@ import * as authApi from '@/api/auth';
 import { getErrorMessage } from '@/api/client';
 import { Trash2, Plus, Copy, Check, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
+import { QRCodeSVG } from 'qrcode.react';
 
 function supportsWebAuthn(): boolean {
   return !!(navigator.credentials && window.PublicKeyCredential);
@@ -34,10 +37,6 @@ export function SecurityPage() {
 
   const supportsPasskey = supportsWebAuthn();
 
-  useEffect(() => {
-    loadSecurityData();
-  }, []);
-
   const loadSecurityData = async () => {
     setLoading(true);
     setError('');
@@ -54,6 +53,10 @@ export function SecurityPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    void loadSecurityData();
+  }, []);
 
   const handleSetupMFA = async () => {
     setMfaLoading(true);
@@ -94,10 +97,14 @@ export function SecurityPage() {
 
   const handleCopyBackupCodes = () => {
     if (mfaSetupData?.backup_codes) {
-      navigator.clipboard.writeText(mfaSetupData.backup_codes.join('\n'));
-      setBackupCodesCopied(true);
-      toast.success('Copied');
-      setTimeout(() => setBackupCodesCopied(false), 2000);
+      navigator.clipboard.writeText(mfaSetupData.backup_codes.join('\n')).then(
+        () => {
+          setBackupCodesCopied(true);
+          toast.success('Backup codes copied', { description: 'Store them somewhere safe, like a password manager.' });
+          setTimeout(() => setBackupCodesCopied(false), 2000);
+        },
+        () => toast.error("Couldn't copy the backup codes", { description: 'Select them and copy manually.' }),
+      );
     }
   };
 
@@ -170,13 +177,10 @@ export function SecurityPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Security</h1>
-        <p className="text-sm text-muted-foreground">Manage authentication methods</p>
-      </div>
+      <PageHeader title="Security" description="Manage authentication methods" />
 
       {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
         </div>
@@ -193,7 +197,7 @@ export function SecurityPage() {
             </div>
             {!showMFASetup && !showDisableMFA && (
               <div className="flex items-center gap-3">
-                <span className={`text-xs font-medium px-2 py-1 rounded ${mfaStatus?.totp_enabled ? 'bg-green-50 text-green-600' : 'bg-gray-100 text-gray-500'}`}>
+                <span className={`text-xs font-medium px-2 py-1 rounded ${mfaStatus?.totp_enabled ? 'bg-positive-subtle text-positive' : 'bg-muted text-muted-foreground'}`}>
                   {mfaStatus?.totp_enabled ? 'Enabled' : 'Disabled'}
                 </span>
                 {mfaStatus?.totp_enabled ? (
@@ -212,9 +216,9 @@ export function SecurityPage() {
           {showMFASetup && (
             showBackupCodes ? (
               <div className="space-y-4 pt-4 border-t">
-                <div className="p-4 rounded-lg bg-green-50 border border-green-200">
-                  <p className="text-sm font-medium text-green-800 mb-3">Save your backup codes</p>
-                  <div className="bg-white p-3 rounded font-mono text-sm grid grid-cols-2 gap-1 border">
+                <div className="p-4 rounded-lg bg-positive-subtle border border-positive/25">
+                  <p className="text-sm font-medium text-positive-subtle-foreground mb-3">Save your backup codes</p>
+                  <div className="bg-card p-3 rounded font-mono text-sm grid grid-cols-2 gap-1 border">
                     {mfaSetupData?.backup_codes.map((code, i) => (
                       <div key={i}>{code}</div>
                     ))}
@@ -232,11 +236,11 @@ export function SecurityPage() {
               <div className="space-y-4 pt-4 border-t">
                 <div className="flex flex-col items-center gap-3">
                   {mfaSetupData?.qr_code_url && (
-                    <img
-                      src={`https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(mfaSetupData.qr_code_url)}`}
-                      alt="QR Code"
-                      className="w-40 h-40 rounded border"
-                    />
+                    // Rendered in the browser: the otpauth URI contains the TOTP secret and must
+                    // never be sent to a third-party service.
+                    <div className="rounded-lg border bg-white p-2" role="img" aria-label="QR code to add BitSpenda to your authenticator app">
+                      <QRCodeSVG value={mfaSetupData.qr_code_url} size={160} level="M" />
+                    </div>
                   )}
                   <code className="text-xs bg-muted px-2 py-1 rounded">{mfaSetupData?.secret}</code>
                 </div>
@@ -313,11 +317,11 @@ export function SecurityPage() {
                       <div>
                         <p className="text-sm font-medium">{passkey.name}</p>
                         <p className="text-xs text-muted-foreground">
-                          Added {new Date(passkey.created_at).toLocaleDateString()}
+                          Added {formatDate(passkey.created_at)}
                         </p>
                       </div>
-                      <Button variant="ghost" size="sm" onClick={() => handleDeletePasskey(passkey.id, passkey.name)}>
-                        <Trash2 className="h-4 w-4 text-red-500" />
+                      <Button variant="ghost" size="sm" onClick={() => handleDeletePasskey(passkey.id, passkey.name)} aria-label={`Delete passkey ${passkey.name}`} title="Delete passkey">
+                        <Trash2 className="h-4 w-4 text-negative" />
                       </Button>
                     </div>
                   ))}

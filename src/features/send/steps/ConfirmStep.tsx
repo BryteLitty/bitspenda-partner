@@ -54,7 +54,7 @@ export function ConfirmStep({
       <div className="text-center">
         <h2 className="text-xl font-semibold">Confirm Payout</h2>
         {timeLeft !== null && timeLeft > 0 && (
-          <div className={cn('mt-2 inline-flex items-center gap-1 text-sm', timeLeft < 60 && 'text-red-600')}>
+          <div className={cn('mt-2 inline-flex items-center gap-1 text-sm', timeLeft < 60 && 'text-negative')}>
             <Clock className="h-4 w-4" />
             Quote expires in {formatTime(timeLeft)}
           </div>
@@ -62,7 +62,7 @@ export function ConfirmStep({
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
         </div>

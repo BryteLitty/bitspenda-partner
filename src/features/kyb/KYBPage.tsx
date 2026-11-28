@@ -1,4 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
+import { formatDate } from '@/lib/format';
+import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -35,24 +37,16 @@ import {
 } from 'lucide-react';
 
 const STATUS_STYLES: Record<KYBStatus, { bg: string; border: string; text: string; icon: typeof Clock }> = {
-  pending: { bg: 'bg-amber-50', border: 'border-amber-200', text: 'text-amber-700', icon: Clock },
-  submitted: { bg: 'bg-blue-50', border: 'border-blue-200', text: 'text-blue-700', icon: Loader2 },
-  approved: { bg: 'bg-green-50', border: 'border-green-200', text: 'text-green-700', icon: CheckCircle },
-  rejected: { bg: 'bg-red-50', border: 'border-red-200', text: 'text-red-700', icon: XCircle },
+  pending: { bg: 'bg-warning-subtle', border: 'border-warning/25', text: 'text-warning-subtle-foreground', icon: Clock },
+  submitted: { bg: 'bg-info-subtle', border: 'border-info/25', text: 'text-info-subtle-foreground', icon: Loader2 },
+  approved: { bg: 'bg-positive-subtle', border: 'border-positive/25', text: 'text-positive-subtle-foreground', icon: CheckCircle },
+  rejected: { bg: 'bg-negative-subtle', border: 'border-negative/25', text: 'text-negative-subtle-foreground', icon: XCircle },
 };
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatDate(dateStr: string): string {
-  return new Date(dateStr).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
 }
 
 export function KYBPage() {
@@ -80,12 +74,9 @@ export function KYBPage() {
   // Submit state
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    loadKYBData();
-  }, []);
-
-  const loadKYBData = async () => {
-    setLoading(true);
+  // keepForm: refresh status and documents only, so unsaved form edits survive an upload.
+  const loadKYBData = async (opts: { keepForm?: boolean } = {}) => {
+    if (!opts.keepForm) setLoading(true);
     setError('');
     try {
       const [statusData, docsData] = await Promise.all([
@@ -95,18 +86,24 @@ export function KYBPage() {
       setKybData(statusData);
       setDocuments(docsData || []);
       // Populate business info fields
-      setBusinessName(statusData.business_name || '');
-      setBusinessRegNumber(statusData.business_registration_number || '');
-      setBusinessType(statusData.business_type || '');
-      setTaxId(statusData.tax_id || '');
-      setIncorporationDate(statusData.incorporation_date || '');
-      setWebsite(statusData.website || '');
+      if (!opts.keepForm) {
+        setBusinessName(statusData.business_name || '');
+        setBusinessRegNumber(statusData.business_registration_number || '');
+        setBusinessType(statusData.business_type || '');
+        setTaxId(statusData.tax_id || '');
+        setIncorporationDate(statusData.incorporation_date || '');
+        setWebsite(statusData.website || '');
+      }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    void loadKYBData();
+  }, []);
 
   const handleSaveBusinessInfo = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -141,7 +138,7 @@ export function KYBPage() {
     try {
       await kybApi.uploadDocument(docType, file);
       setSuccess(`${KYB_DOCUMENT_LABELS[docType]} uploaded`);
-      await loadKYBData();
+      await loadKYBData({ keepForm: true });
       setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -160,7 +157,7 @@ export function KYBPage() {
     try {
       await kybApi.deleteDocument(doc.id);
       setSuccess('Document deleted');
-      await loadKYBData();
+      await loadKYBData({ keepForm: true });
       setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
       setError(getErrorMessage(err));
@@ -217,22 +214,17 @@ export function KYBPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">KYB Verification</h1>
-        <p className="text-sm text-muted-foreground">
-          Complete your business verification to enable transactions
-        </p>
-      </div>
+      <PageHeader title="KYB Verification" description="Complete your business verification to enable transactions" />
 
       {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
         </div>
       )}
 
       {success && (
-        <div className="flex items-center gap-2 rounded-lg bg-green-50 border border-green-200 p-3 text-sm text-green-700">
+        <div className="flex items-center gap-2 rounded-lg bg-positive-subtle border border-positive/25 p-3 text-sm text-positive-subtle-foreground">
           <Check className="h-4 w-4" />
           {success}
         </div>
@@ -424,7 +416,7 @@ export function KYBPage() {
                           href={website}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-blue-600 hover:underline"
+                          className="text-info hover:underline"
                         >
                           {website}
                         </a>
@@ -463,16 +455,16 @@ export function KYBPage() {
                       <div className="flex items-center gap-2">
                         <p className="font-medium text-sm truncate">
                           {label}
-                          {isRequired && <span className="text-red-500 ml-1">*</span>}
+                          {isRequired && <span className="text-negative ml-1">*</span>}
                         </p>
                         {doc && (
                           <span
                             className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
                               doc.status === 'approved'
-                                ? 'bg-green-50 text-green-700'
+                                ? 'bg-positive-subtle text-positive-subtle-foreground'
                                 : doc.status === 'rejected'
-                                  ? 'bg-red-50 text-red-700'
-                                  : 'bg-amber-50 text-amber-700'
+                                  ? 'bg-negative-subtle text-negative-subtle-foreground'
+                                  : 'bg-warning-subtle text-warning-subtle-foreground'
                             }`}
                           >
                             {doc.status === 'approved' && 'Approved'}
@@ -487,7 +479,7 @@ export function KYBPage() {
                         </p>
                       )}
                       {doc?.review_notes && (
-                        <p className="text-xs text-red-600 mt-1">{doc.review_notes}</p>
+                        <p className="text-xs text-negative mt-1">{doc.review_notes}</p>
                       )}
                     </div>
 
@@ -527,7 +519,7 @@ export function KYBPage() {
                               size="sm"
                               disabled={isDeleting || isUploading}
                               onClick={() => handleDeleteDocument(doc)}
-                              className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                              className="text-negative hover:text-negative-subtle-foreground hover:bg-negative-subtle"
                             >
                               {isDeleting ? (
                                 <LoadingSpinner size="sm" />
@@ -539,7 +531,7 @@ export function KYBPage() {
                         </>
                       )}
                       {!isEditable && doc && (
-                        <CheckCircle className="h-5 w-5 text-green-600" />
+                        <CheckCircle className="h-5 w-5 text-positive" />
                       )}
                       {!isEditable && !doc && (
                         <span className="text-xs text-muted-foreground">Not uploaded</span>
@@ -573,7 +565,7 @@ export function KYBPage() {
               <Button
                 onClick={handleSubmitKYB}
                 disabled={!canSubmit() || submitting}
-                className="bg-gradient-to-r from-[#F7931A] to-[#974F23] hover:opacity-90"
+                className="bg-primary hover:opacity-90"
               >
                 {submitting ? (
                   <LoadingSpinner size="sm" />

@@ -34,6 +34,7 @@ import * as banksApi from '@/api/banks';
 import { getErrorMessage } from '@/api/client';
 import type { Payout, Bank } from '@/types/payout';
 import { cn } from '@/lib/utils';
+import { formatUsd, formatCurrency, formatSats, formatNumber, isValidAmountInput } from '@/lib/format';
 
 import {
   SUPPORTED_COUNTRIES,
@@ -47,12 +48,11 @@ import {
 } from '@/features/send/hooks/usePayoutDraft';
 import {
   formatTime,
-  formatAmount,
   validatePayoutDetails,
 } from '@/features/send/utils';
 import { PayoutStatusDisplay, NoInvoiceDisplay } from '@/features/send/components/PayoutStatus';
 import { StatusStepper } from '@/features/send/components/StatusStepper';
-import { CopyButton } from '@/features/send/components/CopyButton';
+import { CopyButton } from '@/components/shared/CopyButton';
 
 interface Props {
   open: boolean;
@@ -71,9 +71,11 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
 
   // Refs
   const onSuccessRef = useRef(onSuccess);
-  onSuccessRef.current = onSuccess;
+  useEffect(() => {
+    onSuccessRef.current = onSuccess;
+  });
   const prevOpenRef = useRef(false);
-  const pollingRef = useRef<NodeJS.Timeout | null>(null);
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const resultIdRef = useRef<string | null>(null);
 
   // Form state
@@ -88,6 +90,8 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
   // Bank state (Nigeria only)
   const [banks, setBanks] = useState<Bank[]>([]);
   const [banksLoading, setBanksLoading] = useState(false);
+  const [banksError, setBanksError] = useState(false);
+  const [banksNonce, setBanksNonce] = useState(0);
   const [bankSearch, setBankSearch] = useState('');
   const [bankDropdownOpen, setBankDropdownOpen] = useState(false);
 
@@ -116,6 +120,8 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
     setNetwork(SUPPORTED_COUNTRIES[0].network || '');
     setQuote(null);
     setResult(null);
+    setTimeLeft(null);
+    setInvoiceTimeLeft(null);
   };
 
   // Load draft or reset when sheet opens
@@ -175,14 +181,21 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
 
   // Load banks when Nigeria is selected
   useEffect(() => {
-    if (selectedCountry.code === 'NG') {
+    if (selectedCountry.code !== 'NG') return;
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
       setBanksLoading(true);
-      banksApi.getBanks('ng')
-        .then(setBanks)
-        .catch(() => {})
-        .finally(() => setBanksLoading(false));
-    }
-  }, [selectedCountry.code]);
+      setBanksError(false);
+    });
+    banksApi.getBanks('ng')
+      .then((list) => active && setBanks(list))
+      .catch(() => active && setBanksError(true))
+      .finally(() => active && setBanksLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [selectedCountry.code, banksNonce]);
 
   // Quote expiry timer
   useEffect(() => {
@@ -211,19 +224,33 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
       const remaining = Math.max(0, Math.floor((new Date(result.expires_at!).getTime() - Date.now()) / 1000));
       setInvoiceTimeLeft(remaining);
       if (remaining <= 0 && result.status === 'awaiting_payment') {
-        setResult((prev) => (prev ? { ...prev, status: 'expired' } : null));
-        clearDraft();
+        clearInterval(interval);
+        // The browser clock can be off, and a payment may land at the last second:
+        // ask the server for the real status instead of assuming it expired.
+        payoutsApi.getPayout(result.id).then(
+          (updated) => {
+            const status = updated.status === 'awaiting_payment' ? 'expired' : updated.status;
+            setResult({ ...updated, status });
+            if (isTerminalStatus(status)) clearDraft();
+            if (status === 'completed') onSuccessRef.current();
+          },
+          () => {
+            setResult((prev) => (prev ? { ...prev, status: 'expired' } : null));
+            clearDraft();
+          },
+        );
       }
     };
 
-    updateTimer();
     const interval = setInterval(updateTimer, 1000);
+    updateTimer();
     return () => clearInterval(interval);
-  }, [step, result?.expires_at, result?.status, clearDraft]);
+  }, [step, result?.id, result?.expires_at, result?.status, clearDraft]);
 
   // Poll for payment status updates
   useEffect(() => {
-    if (step !== 'receipt' || !result?.id) return;
+    // Polling runs while the sheet is open; reopening the sheet restarts it.
+    if (!open || step !== 'receipt' || !result?.id) return;
 
     resultIdRef.current = result.id;
 
@@ -263,7 +290,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
         pollingRef.current = null;
       }
     };
-  }, [step, result?.id, result?.status, clearDraft]);
+  }, [open, step, result?.id, result?.status, clearDraft]);
 
   // Handlers
   const handleOpenChange = (newOpen: boolean) => {
@@ -316,6 +343,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
         settlement_amount: amount,
         settlement_currency: selectedCountry.currency,
       });
+      setTimeLeft(null);
       setQuote(quoteResult);
       setStep('confirm');
     } catch (err) {
@@ -356,6 +384,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
 
   const handleBack = () => {
     setError('');
+    setTimeLeft(null);
     setStep('form');
   };
 
@@ -381,7 +410,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
           <SheetDescription>
             {step === 'form' && 'Send money to bank accounts or mobile wallets'}
             {step === 'confirm' && timeLeft !== null && timeLeft > 0 && (
-              <span className={cn('flex items-center gap-1', timeLeft < 60 && 'text-red-600')}>
+              <span className={cn('flex items-center gap-1', timeLeft < 60 && 'text-negative')}>
                 <Clock className="h-3 w-3" />
                 Expires in {formatTime(timeLeft)}
               </span>
@@ -391,8 +420,8 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
 
         <div className="mt-6 space-y-4">
           {error && (
-            <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-              <AlertCircle className="h-4 w-4 shrink-0" />
+            <div role="alert" className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
+              <AlertCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
               {error}
             </div>
           )}
@@ -415,6 +444,8 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
               network={network}
               setNetwork={setNetwork}
               banksLoading={banksLoading}
+              banksError={banksError}
+              retryBanks={() => setBanksNonce((n) => n + 1)}
               selectedBank={selectedBank}
               filteredBanks={filteredBanks}
               bankSearch={bankSearch}
@@ -479,6 +510,8 @@ interface FormStepProps {
   network: string;
   setNetwork: (network: string) => void;
   banksLoading: boolean;
+  banksError: boolean;
+  retryBanks: () => void;
   selectedBank: Bank | undefined;
   filteredBanks: Bank[];
   bankSearch: string;
@@ -505,6 +538,8 @@ function FormStep({
   network,
   setNetwork,
   banksLoading,
+  banksError,
+  retryBanks,
   selectedBank,
   filteredBanks,
   bankSearch,
@@ -518,12 +553,15 @@ function FormStep({
     <div className="space-y-4">
       {/* Country Dropdown */}
       <div className="space-y-2">
-        <Label>Destination</Label>
+        <Label htmlFor="payout-destination">Destination</Label>
         <div className="relative">
           <button
+            id="payout-destination"
             type="button"
+            aria-haspopup="listbox"
+            aria-expanded={countryDropdownOpen}
             onClick={() => setCountryDropdownOpen(!countryDropdownOpen)}
-            className="flex items-center justify-between w-full h-10 px-3 text-sm border rounded-md bg-background hover:bg-muted/50"
+            className="flex items-center justify-between w-full h-10 px-3 text-sm border border-input rounded-md bg-card hover:bg-muted/50"
           >
             <span className="flex items-center gap-2">
               <span>{selectedCountry.flag}</span>
@@ -536,7 +574,7 @@ function FormStep({
           {countryDropdownOpen && (
             <>
               <div className="fixed inset-0 z-40" onClick={() => setCountryDropdownOpen(false)} />
-              <div className="absolute z-50 w-full mt-1 bg-background border rounded-md shadow-lg">
+              <div className="absolute z-50 w-full mt-1 bg-popover border rounded-md shadow-overlay">
                 {SUPPORTED_COUNTRIES.map((country) => (
                   <button
                     key={country.code}
@@ -563,30 +601,40 @@ function FormStep({
 
       {/* Amount */}
       <div className="space-y-2">
-        <Label>Amount ({selectedCountry.currency})</Label>
+        <Label htmlFor="payout-amount">Amount ({selectedCountry.currency})</Label>
         <div className="relative">
           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
             {selectedCountry.currencySymbol}
           </span>
           <Input
-            type="number"
+            id="payout-amount"
+            type="text"
+            inputMode="decimal"
+            autoComplete="off"
             placeholder="0.00"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => {
+              if (isValidAmountInput(e.target.value)) setAmount(e.target.value);
+            }}
             onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
             className="pl-10"
           />
         </div>
         <p className="text-xs text-muted-foreground">
-          Min: {selectedCountry.currencySymbol}{selectedCountry.minAmount.toLocaleString()} | Max: {selectedCountry.currencySymbol}{selectedCountry.maxAmount.toLocaleString()}
+          Min {formatCurrency(selectedCountry.minAmount, selectedCountry.currency)} · Max {formatCurrency(selectedCountry.maxAmount, selectedCountry.currency)}
         </p>
       </div>
 
       {/* Bank selector (Nigeria only) */}
       {selectedCountry.code === 'NG' && (
         <div className="space-y-2">
-          <Label>Bank</Label>
-          {banksLoading ? (
+          <Label htmlFor="payout-bank">Bank</Label>
+          {banksError ? (
+            <div role="alert" className="flex h-10 items-center justify-between rounded-md border border-negative/25 bg-negative-subtle px-3 text-sm text-negative-subtle-foreground">
+              Couldn't load banks.
+              <Button type="button" variant="ghost" size="sm" onClick={retryBanks}>Retry</Button>
+            </div>
+          ) : banksLoading ? (
             <div className="flex items-center justify-center h-10 border rounded-md bg-muted">
               <LoadingSpinner size="sm" />
               <span className="ml-2 text-sm text-muted-foreground">Loading banks...</span>
@@ -594,9 +642,12 @@ function FormStep({
           ) : (
             <div className="relative">
               <button
+                id="payout-bank"
                 type="button"
+                aria-haspopup="listbox"
+                aria-expanded={bankDropdownOpen}
                 onClick={() => setBankDropdownOpen(!bankDropdownOpen)}
-                className="flex items-center justify-between w-full h-10 px-3 text-sm border rounded-md bg-background"
+                className="flex items-center justify-between w-full h-10 px-3 text-sm border border-input rounded-md bg-card"
               >
                 <span className={selectedBank ? '' : 'text-muted-foreground'}>
                   {selectedBank?.name || 'Select bank...'}
@@ -607,7 +658,7 @@ function FormStep({
               {bankDropdownOpen && (
                 <>
                   <div className="fixed inset-0 z-40" onClick={() => setBankDropdownOpen(false)} />
-                  <div className="absolute z-50 w-full mt-1 bg-background border rounded-md shadow-lg max-h-56 overflow-hidden">
+                  <div className="absolute z-50 w-full mt-1 bg-popover border rounded-md shadow-overlay max-h-56 overflow-hidden">
                     <div className="p-2 border-b">
                       <div className="relative">
                         <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -616,6 +667,7 @@ function FormStep({
                           onChange={(e) => setBankSearch(e.target.value)}
                           onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
                           placeholder="Search banks..."
+                          aria-label="Search banks"
                           className="pl-8"
                           autoFocus
                         />
@@ -651,23 +703,25 @@ function FormStep({
       {/* Network selector */}
       {selectedCountry.networks && (
         <div className="space-y-2">
-          <Label>Network</Label>
-          <div className="grid grid-cols-2 gap-2">
+          <span className="text-sm font-medium" id="payout-network-label">Network</span>
+          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="payout-network-label">
             {selectedCountry.networks.map((n) => (
               <button
                 key={n}
                 type="button"
+                role="radio"
+                aria-checked={network === n}
                 onClick={() => setNetwork(n)}
                 className={cn(
-                  'flex items-center gap-2 p-3 border rounded-lg text-left transition-colors hover:border-[#F7931A]/50',
-                  network === n ? 'border-[#F7931A] bg-[#F7931A]/5' : 'border-input'
+                  'flex items-center gap-2 p-3 border rounded-lg text-left transition-colors hover:border-primary/50',
+                  network === n ? 'border-primary bg-brand-subtle' : 'border-input'
                 )}
               >
                 <div className={cn(
                   'w-4 h-4 rounded-full border-2 flex items-center justify-center',
-                  network === n ? 'border-[#F7931A]' : 'border-muted-foreground'
+                  network === n ? 'border-primary' : 'border-muted-foreground'
                 )}>
-                  {network === n && <div className="w-2 h-2 rounded-full bg-[#F7931A]" />}
+                  {network === n && <div className="w-2 h-2 rounded-full bg-primary" />}
                 </div>
                 <span className="font-medium text-sm">{NETWORK_NAMES[n] || n.toUpperCase()}</span>
               </button>
@@ -678,8 +732,11 @@ function FormStep({
 
       {/* Account/Phone Number */}
       <div className="space-y-2">
-        <Label>{selectedCountry.paymentType === 'bank' ? 'Account Number' : 'Phone Number'}</Label>
+        <Label htmlFor="payout-account">{selectedCountry.paymentType === 'bank' ? 'Account Number' : 'Phone Number'}</Label>
         <Input
+          id="payout-account"
+          inputMode="numeric"
+          autoComplete="off"
           type="text"
           placeholder={selectedCountry.placeholder || `Enter ${selectedCountry.accountNumberLength} digits`}
           value={accountNumber}
@@ -697,8 +754,9 @@ function FormStep({
       {/* Account Name */}
       {selectedCountry.requiresAccountName && (
         <div className="space-y-2">
-          <Label>Recipient Name</Label>
+          <Label htmlFor="payout-name">Recipient Name</Label>
           <Input
+            id="payout-name"
             type="text"
             placeholder={selectedCountry.requiresTwoPartName ? 'Enter first and last name' : 'Enter recipient name'}
             value={accountName}
@@ -756,7 +814,7 @@ function ConfirmStep({
     <div className="space-y-4">
       <div className="text-center p-4 bg-muted/50 rounded-lg">
         <div className="text-2xl font-bold">
-          {formatAmount(quote.settlement_amount, selectedCountry.currencySymbol)}
+          {formatCurrency(quote.settlement_amount, selectedCountry.currency)}
         </div>
         <div className="text-sm text-muted-foreground mt-1">
           {selectedCountry.name} ({selectedCountry.currency})
@@ -764,15 +822,15 @@ function ConfirmStep({
       </div>
 
       <div className="space-y-3">
-        <Row label="Amount" value={`$${quote.usd_amount || quote.amount}`} />
-        <Row label="Fee" value={`$${quote.fees}`} />
-        {quote.total_amount && <Row label="Total" value={`$${quote.total_amount}`} bold />}
+        <Row label="Amount" value={formatUsd(quote.usd_amount ?? quote.amount)} />
+        <Row label="Fee" value={formatUsd(quote.fees)} />
+        {quote.total_amount && <Row label="Total" value={formatUsd(quote.total_amount)} bold />}
         {quote.exchange_rate?.rate && (
-          <Row label="Exchange Rate" value={`1 USD = ${quote.exchange_rate.rate} ${selectedCountry.currency}`} />
+          <Row label="Exchange Rate" value={`1 USD = ${formatNumber(quote.exchange_rate.rate, 2)} ${selectedCountry.currency}`} />
         )}
       </div>
 
-      <hr />
+      <hr className="border-border" />
 
       <div className="space-y-3">
         <h4 className="text-sm font-medium">Recipient Details</h4>
@@ -856,7 +914,7 @@ function ReceiptStep({
             {invoiceTimeLeft !== null && invoiceTimeLeft > 0 && (
               <div className={cn(
                 'mt-2 inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-medium',
-                invoiceTimeLeft < 60 ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-700'
+                invoiceTimeLeft < 60 ? 'bg-negative-subtle text-negative-subtle-foreground' : 'bg-warning-subtle text-warning-subtle-foreground'
               )}>
                 <Clock className="h-3.5 w-3.5" />
                 Expires in {formatTime(invoiceTimeLeft)}
@@ -864,27 +922,27 @@ function ReceiptStep({
             )}
           </div>
 
-          <div className="flex justify-center p-4 bg-white rounded-lg border">
+          <div className="flex justify-center p-4 bg-white rounded-lg border" aria-label="Lightning invoice QR code" role="img">
             <QRCodeSVG value={result.customer_invoice} size={180} level="M" includeMargin />
           </div>
 
           <div className="text-center p-3 bg-muted/50 rounded-lg">
             <div className="text-sm text-muted-foreground">Amount to pay</div>
             <div className="text-xl font-bold">
-              {result.customer_sats ? `${Number(result.customer_sats).toLocaleString()} sats` : `$${result.total_amount || result.usd_amount || result.amount}`}
+              {result.customer_sats ? formatSats(result.customer_sats) : formatUsd(result.total_amount ?? result.usd_amount ?? result.amount)}
             </div>
             <div className="text-xs text-muted-foreground mt-1">
-              ≈ ${result.total_amount || result.usd_amount || result.amount} USD
+              ≈ {formatUsd(result.total_amount ?? result.usd_amount ?? result.amount)}
             </div>
           </div>
 
           <div className="space-y-2">
-            <Label>Lightning Invoice</Label>
-            <div className="relative">
-              <div className="p-3 bg-muted rounded-lg text-xs font-mono break-all max-h-24 overflow-y-auto">
-                {result.customer_invoice}
-              </div>
-              <CopyButton value={result.customer_invoice} className="absolute top-2 right-2" />
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium">Lightning Invoice</span>
+              <CopyButton value={result.customer_invoice} label="Invoice" showText />
+            </div>
+            <div className="p-3 bg-muted rounded-lg text-xs font-mono break-all max-h-24 overflow-y-auto">
+              {result.customer_invoice}
             </div>
           </div>
 
@@ -900,7 +958,7 @@ function ReceiptStep({
               <AlertDialogTrigger asChild>
                 <button
                   type="button"
-                  className="text-sm text-muted-foreground hover:text-orange-600 underline-offset-2 hover:underline"
+                  className="text-sm text-muted-foreground hover:text-negative underline-offset-2 hover:underline"
                 >
                   Made a mistake? Cancel payment
                 </button>
@@ -915,7 +973,7 @@ function ReceiptStep({
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Keep waiting</AlertDialogCancel>
-                  <AlertDialogAction onClick={handleCancelPayment} className="bg-red-600 hover:bg-red-700">
+                  <AlertDialogAction onClick={handleCancelPayment} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
                     Yes, cancel
                   </AlertDialogAction>
                 </AlertDialogFooter>
@@ -930,13 +988,13 @@ function ReceiptStep({
         <NoInvoiceDisplay />
       )}
 
-      <hr />
+      <hr className="border-border" />
 
       {/* Recipient summary */}
       <div className="space-y-2">
         <div className="text-sm font-medium">Recipient</div>
         <div className="text-sm text-muted-foreground">
-          {formatAmount(result.settlement_amount, selectedCountry.currencySymbol)} {selectedCountry.currency} → {accountNumber}
+          {formatCurrency(result.settlement_amount, selectedCountry.currency)} → {accountNumber}
           {selectedBank && ` (${selectedBank.name})`}
         </div>
       </div>
@@ -959,7 +1017,7 @@ function Row({ label, value, bold }: { label: string; value: string; bold?: bool
   return (
     <div className="flex items-center justify-between text-sm">
       <span className="text-muted-foreground">{label}</span>
-      <span className={bold ? 'font-semibold' : 'font-medium'}>{value}</span>
+      <span className={cn('num', bold ? 'font-semibold' : 'font-medium')}>{value}</span>
     </div>
   );
 }

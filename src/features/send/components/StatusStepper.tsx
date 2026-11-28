@@ -28,8 +28,8 @@ export function StatusStepper({ status, hasInvoice }: StatusStepperProps) {
   };
 
   const getConnectorColor = (fromStatus: StepStatus, toStatus: StepStatus): string => {
-    if (toStatus === 'completed' || fromStatus === 'completed') return 'bg-green-500';
-    if (toStatus === 'active') return 'bg-orange-500';
+    if (toStatus === 'completed' || fromStatus === 'completed') return 'bg-positive';
+    if (toStatus === 'active') return 'bg-warning';
     return 'bg-muted';
   };
 
@@ -69,9 +69,9 @@ function StatusStep({
       <div
         className={cn(
           'w-8 h-8 rounded-full flex items-center justify-center transition-colors',
-          status === 'completed' && 'bg-green-500 text-white',
-          status === 'active' && 'bg-orange-500 text-white animate-pulse',
-          status === 'failed' && 'bg-red-500 text-white',
+          status === 'completed' && 'bg-positive text-card',
+          status === 'active' && 'bg-warning text-card animate-pulse',
+          status === 'failed' && 'bg-negative text-card',
           status === 'pending' && 'bg-muted text-muted-foreground'
         )}
       >
@@ -80,9 +80,9 @@ function StatusStep({
       <span
         className={cn(
           'text-xs',
-          status === 'completed' && 'text-green-600 font-medium',
-          status === 'active' && 'text-orange-600 font-medium',
-          status === 'failed' && 'text-red-600 font-medium',
+          status === 'completed' && 'text-positive font-medium',
+          status === 'active' && 'text-warning font-medium',
+          status === 'failed' && 'text-negative font-medium',
           status === 'pending' && 'text-muted-foreground'
         )}
       >

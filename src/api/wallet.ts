@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { apiClient } from './client';
+import { API_URL } from './config';
 import type {
   WalletBalance,
   Invoice,
@@ -12,7 +13,6 @@ import type {
   BTCRate,
 } from '@/types/wallet';
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 
 // Get wallet balance
 export async function getBalance(): Promise<WalletBalance> {

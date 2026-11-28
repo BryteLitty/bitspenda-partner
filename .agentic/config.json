@@ -1,0 +1,102 @@
+{
+  "$comment": "ae project config. \"detected\" is refreshed by /ae:onboard. Edit \"commands\", \"verify\" and \"hooks\" freely; onboarding keeps your edits. Framework defaults: config/defaults.json in the ae plugin.",
+  "version": 1,
+  "project": {
+    "name": "highteum-tenant"
+  },
+  "detected": {
+    "languages": [
+      "javascript",
+      "typescript"
+    ],
+    "frameworks": [
+      "react",
+      "vite"
+    ],
+    "packageManagers": [
+      "npm"
+    ],
+    "orms": [],
+    "databases": [],
+    "testFrameworks": [
+      "playwright"
+    ],
+    "infrastructure": [
+      "vercel"
+    ],
+    "conventions": [
+      "tsconfig.json"
+    ],
+    "docs": [
+      "CLAUDE.md"
+    ],
+    "ci": [],
+    "architecture": {
+      "layout": "single-component",
+      "hasFrontend": true,
+      "hasBackend": false,
+      "components": [
+        {
+          "path": ".",
+          "role": "frontend",
+          "ecosystem": "node",
+          "frameworks": [
+            "react",
+            "vite"
+          ]
+        }
+      ]
+    },
+    "components": [
+      {
+        "path": ".",
+        "ecosystem": "node",
+        "name": "highteum-tenant",
+        "frameworks": [
+          "react",
+          "vite"
+        ],
+        "packageManager": "npm",
+        "role": "frontend"
+      }
+    ]
+  },
+  "commands": {
+    "test": [
+      {
+        "run": "npm test",
+        "cwd": "."
+      }
+    ],
+    "lint": [
+      {
+        "run": "npm run lint",
+        "cwd": "."
+      }
+    ],
+    "typecheck": [
+      {
+        "run": "npx --no-install tsc -b",
+        "cwd": "."
+      }
+    ],
+    "build": [
+      {
+        "run": "npm run build",
+        "cwd": "."
+      }
+    ],
+    "format": [],
+    "lintFile": []
+  },
+  "security": {
+    "tools": {
+      "semgrep": {
+        "configs": [
+          "p/default",
+          "p/nodejsscan"
+        ]
+      }
+    }
+  }
+}

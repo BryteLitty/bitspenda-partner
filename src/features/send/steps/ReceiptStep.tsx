@@ -139,7 +139,7 @@ export function ReceiptStep({
               <div
                 className={cn(
                   'mt-2 inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-medium',
-                  invoiceTimeLeft < 60 ? 'bg-red-100 text-red-700' : 'bg-orange-100 text-orange-700'
+                  invoiceTimeLeft < 60 ? 'bg-negative-subtle text-negative-subtle-foreground' : 'bg-warning-subtle text-warning-subtle-foreground'
                 )}
               >
                 <Clock className="h-3.5 w-3.5" />
@@ -186,7 +186,7 @@ export function ReceiptStep({
               <AlertDialogTrigger asChild>
                 <button
                   type="button"
-                  className="text-sm text-muted-foreground hover:text-orange-600 underline-offset-2 hover:underline"
+                  className="text-sm text-muted-foreground hover:text-warning underline-offset-2 hover:underline"
                 >
                   Made a mistake? Cancel payment
                 </button>
@@ -201,7 +201,7 @@ export function ReceiptStep({
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Keep waiting</AlertDialogCancel>
-                  <AlertDialogAction onClick={onTryAgain} className="bg-red-600 hover:bg-red-700">
+                  <AlertDialogAction onClick={onTryAgain} className="bg-negative hover:bg-negative">
                     Yes, cancel
                   </AlertDialogAction>
                 </AlertDialogFooter>

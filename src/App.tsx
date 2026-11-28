@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useAuthStore } from '@/stores/authStore';
 import { Layout } from '@/components/shared/Layout';
+import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { AcceptInvitePage } from '@/features/auth/AcceptInvitePage';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
@@ -19,6 +20,7 @@ import { CheckoutSettingsPage } from '@/features/checkout/CheckoutSettingsPage';
 import { PaymentLinksPage } from '@/features/checkout/PaymentLinksPage';
 import { CheckoutSessionsPage } from '@/features/checkout/CheckoutSessionsPage';
 import { KYBPage } from '@/features/kyb/KYBPage';
+import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuthStore();
@@ -50,14 +52,15 @@ export default function App() {
   // Wait for auth initialization before rendering routes
   if (!isInitialized) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#F7931A]"></div>
+      <div className="flex min-h-screen items-center justify-center bg-background" role="status" aria-label="Loading">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
       </div>
     );
   }
 
   return (
     <BrowserRouter>
+      <ErrorBoundary>
       <Routes>
         <Route
           path="/login"
@@ -187,9 +190,18 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedRoute>
+              <NotificationsPage />
+            </ProtectedRoute>
+          }
+        />
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
+      </ErrorBoundary>
     </BrowserRouter>
   );
 }

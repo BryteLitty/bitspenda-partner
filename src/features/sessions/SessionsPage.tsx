@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { formatDateTime } from '@/lib/format';
+import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
@@ -22,10 +24,6 @@ export function SessionsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    loadSessions();
-  }, []);
-
   const loadSessions = async () => {
     setLoading(true);
     setError('');
@@ -38,6 +36,10 @@ export function SessionsPage() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    void loadSessions();
+  }, []);
 
   const handleRevoke = async (id: string) => {
     if (!confirm('Revoke this session?')) return;
@@ -74,10 +76,7 @@ export function SessionsPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">Sessions</h1>
-          <p className="text-sm text-muted-foreground">Active login sessions</p>
-        </div>
+        <PageHeader title="Sessions" description="Active login sessions" />
         {otherSessions.length > 0 && (
           <Button variant="outline" size="sm" onClick={handleRevokeAll}>
             Revoke All Others
@@ -86,7 +85,7 @@ export function SessionsPage() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
         </div>
@@ -113,19 +112,19 @@ export function SessionsPage() {
                             {session.device_name || 'Unknown Device'}
                           </span>
                           {session.is_current && (
-                            <span className="text-xs bg-green-50 text-green-600 px-2 py-0.5 rounded font-medium">
+                            <span className="text-xs bg-positive-subtle text-positive px-2 py-0.5 rounded font-medium">
                               Current
                             </span>
                           )}
                         </div>
                         <p className="text-xs text-muted-foreground">
-                          {session.ip_address || 'Unknown IP'} · {new Date(session.created_at).toLocaleDateString()}
+                          {session.ip_address || 'Unknown IP'} · {formatDateTime(session.created_at)}
                         </p>
                       </div>
                     </div>
                     {!session.is_current && (
-                      <Button variant="ghost" size="sm" onClick={() => handleRevoke(session.id)}>
-                        <Trash2 className="h-4 w-4 text-red-500" />
+                      <Button variant="ghost" size="sm" onClick={() => handleRevoke(session.id)} aria-label={`Sign out session${session.device_name ? ` on ${session.device_name}` : ''}`} title="Sign out this session">
+                        <Trash2 className="h-4 w-4 text-negative" />
                       </Button>
                     )}
                   </div>

@@ -1,6 +1,9 @@
+import { toast } from 'sonner';
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
@@ -171,9 +174,13 @@ export function APIKeysPage() {
   };
 
   const copyToClipboard = async (text: string) => {
-    await navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Couldn't copy the API key", { description: 'Reveal it and copy it manually. It is only shown once.' });
+    }
   };
 
   const formatDate = (dateStr: string) => {
@@ -194,10 +201,7 @@ export function APIKeysPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold">API Keys</h1>
-          <p className="text-sm text-muted-foreground">Manage API access</p>
-        </div>
+        <PageHeader title="API Keys" description="Manage API access" />
         {mfaEnabled && !showCreate && !newKey && (
           <Button onClick={() => setShowCreate(true)} size="sm">
             <Plus className="mr-1 h-4 w-4" />
@@ -207,7 +211,7 @@ export function APIKeysPage() {
       </div>
 
       {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
         </div>
@@ -215,35 +219,33 @@ export function APIKeysPage() {
 
       {/* MFA Required */}
       {!loading && !mfaEnabled && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4">
-          <p className="text-sm font-medium text-amber-800">MFA required</p>
-          <p className="text-sm text-amber-700 mt-1">Enable two-factor authentication or a passkey to create API keys.</p>
-          <Link to="/security">
-            <Button variant="outline" size="sm" className="mt-3">
-              Enable MFA
-            </Button>
+        <div className="rounded-lg border border-warning/25 bg-warning-subtle p-4">
+          <p className="text-sm font-medium text-warning-subtle-foreground">MFA required</p>
+          <p className="text-sm text-warning-subtle-foreground mt-1">Enable two-factor authentication or a passkey to create API keys.</p>
+          <Link to="/security" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'mt-3' })}>
+            Enable MFA
           </Link>
         </div>
       )}
 
       {/* New Key Created */}
       {newKey && (
-        <div className="rounded-lg border border-green-200 bg-green-50 p-4 space-y-3">
+        <div className="rounded-lg border border-positive/25 bg-positive-subtle p-4 space-y-3">
           <div>
-            <p className="text-sm font-medium text-green-800">API key created</p>
-            <p className="text-sm text-green-700">Copy it now. You won't see it again.</p>
+            <p className="text-sm font-medium text-positive-subtle-foreground">API key created</p>
+            <p className="text-sm text-positive-subtle-foreground">Copy it now. You won't see it again.</p>
           </div>
           <div>
-            <p className="text-xs text-green-700 mb-1">Name: {newKey.name}</p>
+            <p className="text-xs text-positive-subtle-foreground mb-1">Name: {newKey.name}</p>
             <div className="flex items-center gap-2">
-              <code className="flex-1 rounded bg-white px-3 py-2 font-mono text-sm border overflow-x-auto">
+              <code className="flex-1 rounded bg-card px-3 py-2 font-mono text-sm border overflow-x-auto">
                 {showKey ? newKey.key : '•'.repeat(40)}
               </code>
-              <Button size="icon" variant="outline" onClick={() => setShowKey(!showKey)}>
+              <Button size="icon" variant="outline" onClick={() => setShowKey(!showKey)} aria-label={showKey ? 'Hide API key' : 'Show API key'} aria-pressed={showKey}>
                 {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </Button>
-              <Button size="icon" variant="outline" onClick={() => copyToClipboard(newKey.key)}>
-                {copied ? <Check className="h-4 w-4 text-green-600" /> : <Copy className="h-4 w-4" />}
+              <Button size="icon" variant="outline" onClick={() => copyToClipboard(newKey.key)} aria-label={copied ? 'API key copied' : 'Copy API key'}>
+                {copied ? <Check className="h-4 w-4 text-positive" /> : <Copy className="h-4 w-4" />}
               </Button>
             </div>
           </div>
@@ -262,7 +264,7 @@ export function APIKeysPage() {
               <p className="text-sm text-muted-foreground">Give it a descriptive name</p>
             </div>
             {createError && (
-              <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              <div className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 {createError}
               </div>
@@ -306,7 +308,7 @@ export function APIKeysPage() {
                 onClick={() => { setVerifyMethod('passkey'); setCreateStep('verify'); }}
                 className="flex items-center gap-3 p-4 rounded-lg border-2 hover:border-primary hover:bg-accent transition-colors text-left"
               >
-                <Fingerprint className="h-6 w-6 text-primary" />
+                <Fingerprint className="h-6 w-6 text-brand-text" />
                 <div>
                   <p className="font-medium">Passkey</p>
                   <p className="text-xs text-muted-foreground">Use biometrics or security key</p>
@@ -317,7 +319,7 @@ export function APIKeysPage() {
                 onClick={() => { setVerifyMethod('totp'); setCreateStep('verify'); }}
                 className="flex items-center gap-3 p-4 rounded-lg border-2 hover:border-primary hover:bg-accent transition-colors text-left"
               >
-                <Smartphone className="h-6 w-6 text-primary" />
+                <Smartphone className="h-6 w-6 text-brand-text" />
                 <div>
                   <p className="font-medium">Authenticator App</p>
                   <p className="text-xs text-muted-foreground">Enter 6-digit code</p>
@@ -340,7 +342,7 @@ export function APIKeysPage() {
               <p className="text-sm text-muted-foreground">Enter your authenticator code</p>
             </div>
             {createError && (
-              <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              <div className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 {createError}
               </div>
@@ -381,13 +383,13 @@ export function APIKeysPage() {
               <p className="text-sm text-muted-foreground">Use your passkey to continue</p>
             </div>
             {createError && (
-              <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+              <div className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 {createError}
               </div>
             )}
             <div className="flex flex-col items-center py-4">
-              <Fingerprint className="h-12 w-12 text-primary mb-3" />
+              <Fingerprint className="h-12 w-12 text-brand-text mb-3" />
               <p className="text-sm text-muted-foreground text-center">
                 Click the button below and follow your browser's prompts
               </p>
@@ -428,9 +430,11 @@ export function APIKeysPage() {
                       size="sm"
                       onClick={() => openRevokeDialog(key)}
                       disabled={revoking === key.id}
+                      aria-label={`Revoke API key ${key.name}`}
+                      title="Revoke key"
                       className="shrink-0"
                     >
-                      {revoking === key.id ? <LoadingSpinner size="sm" /> : <Trash2 className="h-4 w-4 text-red-500" />}
+                      {revoking === key.id ? <LoadingSpinner size="sm" /> : <Trash2 className="h-4 w-4 text-negative" />}
                     </Button>
                   </div>
                 ))}
@@ -449,7 +453,7 @@ export function APIKeysPage() {
                   <div key={key.id} className="p-3 rounded-lg border opacity-50">
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-sm line-through">{key.name}</span>
-                      <span className="text-xs bg-gray-100 text-gray-500 px-1.5 py-0.5 rounded">Revoked</span>
+                      <span className="text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded">Revoked</span>
                     </div>
                     <div className="text-xs text-muted-foreground mt-1">
                       <code className="bg-muted px-1.5 py-0.5 rounded">{key.key_prefix}...</code>
@@ -475,7 +479,7 @@ export function APIKeysPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleRevoke} className="bg-red-600 hover:bg-red-700">
+            <AlertDialogAction onClick={handleRevoke} className="bg-negative hover:bg-negative">
               Revoke Key
             </AlertDialogAction>
           </AlertDialogFooter>
