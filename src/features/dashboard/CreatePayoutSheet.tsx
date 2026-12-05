@@ -189,13 +189,13 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
     }, draftKey);
   }, [step, selectedCountry.code, amount, accountNumber, accountName, bankCode, network, fundingAsset, quote, result, clearDraft, saveDraftIfChanged]);
 
-  // Stablecoin balances that can fund a payout. Any failure (stablecoins not enabled answers
+  // The stablecoin wallets a payout can be paid from. Any failure (stablecoins not enabled answers
   // 403) just leaves Lightning as the only way to pay.
   useEffect(() => {
     if (!open) return;
     let active = true;
     stablecoinApi.getStablecoinBalances().then(
-      (balances) => active && setStableBalances(balances.filter((b) => isPositiveDecimal(b.available))),
+      (balances) => active && setStableBalances(balances),
       () => active && setStableBalances([]),
     );
     return () => {
@@ -600,6 +600,41 @@ function FormStep({
 }: FormStepProps) {
   return (
     <div className="space-y-4">
+      {/* Pay from: which wallet funds the payout. Shown once the tenant has stablecoin wallets. */}
+      {stableBalances.length > 0 && (
+        <div className="space-y-2">
+          <span className="text-sm font-medium" id="payout-funding-label">Pay from</span>
+          <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-labelledby="payout-funding-label">
+            {[
+              { asset: '', title: 'Bitcoin', detail: 'Pay a Lightning invoice', disabled: false },
+              ...stableBalances.map((b) => ({ asset: b.asset, title: `${b.asset} wallet`, detail: `Available: ${formatStablecoin(b.available, b.asset)}`, disabled: !isPositiveDecimal(b.available) })),
+            ].map((option) => (
+              <button
+                key={option.asset}
+                type="button"
+                role="radio"
+                aria-checked={fundingAsset === option.asset}
+                disabled={option.disabled}
+                onClick={() => setFundingAsset(option.asset)}
+                className={cn(
+                  'flex items-center gap-2 p-3 border rounded-lg text-left transition-colors hover:border-primary/50 disabled:pointer-events-none disabled:opacity-50',
+                  fundingAsset === option.asset ? 'border-primary bg-brand-subtle' : 'border-input'
+                )}
+              >
+                <div className={cn(
+                  'w-4 h-4 rounded-full border-2 flex items-center justify-center',
+                  fundingAsset === option.asset ? 'border-primary' : 'border-muted-foreground'
+                )}>
+                  {fundingAsset === option.asset && <div className="w-2 h-2 rounded-full bg-primary" />}
+                </div>
+                <span className="font-medium text-sm">{option.title}</span>
+                <span className="num ml-auto text-xs text-muted-foreground">{option.detail}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Country Dropdown */}
       <div className="space-y-2">
         <Label htmlFor="payout-destination">Destination</Label>
@@ -820,37 +855,6 @@ function FormStep({
         </div>
       )}
 
-      {/* Pay with: Lightning, or a stablecoin balance when there is one */}
-      {stableBalances.length > 0 && (
-        <div className="space-y-2">
-          <span className="text-sm font-medium" id="payout-funding-label">Pay with</span>
-          <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-labelledby="payout-funding-label">
-            {[{ asset: '', title: 'Bitcoin (Lightning)', detail: 'Pay a Lightning invoice' }, ...stableBalances.map((b) => ({ asset: b.asset, title: `${b.asset} balance`, detail: `Available: ${formatStablecoin(b.available, b.asset)}` }))].map((option) => (
-              <button
-                key={option.asset}
-                type="button"
-                role="radio"
-                aria-checked={fundingAsset === option.asset}
-                onClick={() => setFundingAsset(option.asset)}
-                className={cn(
-                  'flex items-center gap-2 p-3 border rounded-lg text-left transition-colors hover:border-primary/50',
-                  fundingAsset === option.asset ? 'border-primary bg-brand-subtle' : 'border-input'
-                )}
-              >
-                <div className={cn(
-                  'w-4 h-4 rounded-full border-2 flex items-center justify-center',
-                  fundingAsset === option.asset ? 'border-primary' : 'border-muted-foreground'
-                )}>
-                  {fundingAsset === option.asset && <div className="w-2 h-2 rounded-full bg-primary" />}
-                </div>
-                <span className="font-medium text-sm">{option.title}</span>
-                <span className="num ml-auto text-xs text-muted-foreground">{option.detail}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       <Button type="button" onClick={handleGetQuote} disabled={loading} className="w-full">
         {loading ? (
           <>
@@ -909,7 +913,7 @@ function ConfirmStep({
         <Row label="Amount" value={formatUsd(quote.usd_amount ?? quote.amount)} />
         <Row label="Fee" value={formatUsd(quote.fees)} />
         {quote.total_amount && <Row label="Total" value={formatUsd(quote.total_amount)} bold />}
-        {fundingAsset && <Row label="Paid from" value={`${fundingAsset} balance`} />}
+        {fundingAsset && <Row label="Paid from" value={`${fundingAsset} wallet`} />}
         {fundingAsset && fundingAvailable && <Row label="Available" value={formatStablecoin(fundingAvailable, fundingAsset)} />}
         {quote.exchange_rate?.rate && (
           <Row label="Exchange Rate" value={`1 USD = ${formatNumber(quote.exchange_rate.rate, 2)} ${selectedCountry.currency}`} />

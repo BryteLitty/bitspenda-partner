@@ -51,7 +51,7 @@ test('not enabled (403): the wallet shows no stablecoin section and no error', a
   await page.goto('/dashboard');
   await page.getByRole('button', { name: 'Send payout', exact: true }).first().click();
   await expect(page.getByRole('button', { name: 'Get Quote' })).toBeVisible();
-  await expect(page.getByRole('radiogroup', { name: 'Pay with' })).toHaveCount(0);
+  await expect(page.getByRole('radiogroup', { name: 'Pay from' })).toHaveCount(0);
 });
 
 test('one wallet: Bitcoin, USDT and USDC balances side by side, and one activity card', async ({ page, request }) => {
@@ -174,21 +174,22 @@ test('withdraw: an API refusal shows its message, and a retry reuses the referen
   await dialog.getByRole('button', { name: 'Done' }).click();
 });
 
-test('payout: paying from the USDT balance quotes with funding "balance" and submits pay-from-balance', async ({ page, request }) => {
+test('payout: paying from the USDT wallet quotes with funding "balance" and submits pay-from-balance', async ({ page, request }) => {
   await enableStablecoins(request);
   await page.goto('/dashboard');
   await page.getByRole('button', { name: 'Send payout', exact: true }).first().click();
-  const payWith = page.getByRole('radiogroup', { name: 'Pay with' });
-  // Only balances with funds are offered (USDC is empty in the fixtures).
-  await expect(payWith.getByRole('radio')).toHaveCount(2);
-  await expect(payWith.getByRole('radio', { name: /Bitcoin \(Lightning\)/ })).toHaveAttribute('aria-checked', 'true');
-  await payWith.getByRole('radio', { name: /USDT balance/ }).click();
+  const payWith = page.getByRole('radiogroup', { name: 'Pay from' });
+  // Every wallet is listed; one with no funds can't be picked (USDC is empty in the fixtures).
+  await expect(payWith.getByRole('radio')).toHaveCount(3);
+  await expect(payWith.getByRole('radio', { name: /^Bitcoin/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(payWith.getByRole('radio', { name: /USDC wallet/ })).toBeDisabled();
+  await payWith.getByRole('radio', { name: /USDT wallet/ }).click();
   await expect(payWith.getByText('Available: 120.50 USDT')).toBeVisible();
 
   await page.getByLabel(/Amount \(GHS\)/).fill('100');
   await page.getByLabel('Phone Number').fill('0241234567');
   await page.getByRole('button', { name: 'Get Quote' }).click();
-  await expect(page.getByText('USDT balance', { exact: true })).toBeVisible();
+  await expect(page.getByText('USDT wallet', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Pay from balance' }).click();
 
   await expect(page.getByText('Processing Payout')).toBeVisible();
@@ -206,7 +207,7 @@ test('payout: Lightning stays the default and is unchanged when a balance exists
   await enableStablecoins(request);
   await page.goto('/dashboard');
   await page.getByRole('button', { name: 'Send payout', exact: true }).first().click();
-  await expect(page.getByRole('radiogroup', { name: 'Pay with' })).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Pay from' })).toBeVisible();
   await page.getByLabel(/Amount \(GHS\)/).fill('100');
   await page.getByLabel('Phone Number').fill('0241234567');
   await page.getByRole('button', { name: 'Get Quote' }).click();
