@@ -51,3 +51,13 @@ export function formatStablecoin(value: string | null | undefined, asset?: strin
   const decimals = frac.replace(/0+$/, '').padEnd(2, '0');
   return `${grouped}.${decimals}${asset ? ` ${asset}` : ''}`;
 }
+
+/**
+ * A Ghana mobile number in international form ("+233241234567"), from that form or the
+ * local one ("0241234567"); spaces and dashes are ignored. Null when it is neither.
+ */
+export function ghanaPhone(input: string): string | null {
+  const digits = input.replace(/[\s-]/g, '');
+  const match = /^(?:\+233|0)(\d{9})$/.exec(digits);
+  return match ? `+233${match[1]}` : null;
+}

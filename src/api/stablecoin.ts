@@ -7,6 +7,8 @@ import type {
   StablecoinDeposit,
   StablecoinWithdrawal,
   CreateStablecoinWithdrawalRequest,
+  StablecoinCollection,
+  CreateCollectionRequest,
 } from '@/types/stablecoin';
 
 /**
@@ -57,5 +59,29 @@ export async function listStablecoinWithdrawals(limit: number = 50): Promise<Sta
 // Get a single withdrawal by its reference
 export async function getStablecoinWithdrawal(reference: string): Promise<StablecoinWithdrawal> {
   const response = await apiClient.get<StablecoinWithdrawal>(`/tenant/wallet/stablecoin-withdrawals/${encodeURIComponent(reference)}`);
+  return response.data;
+}
+
+/** True when the collection routes answer 404: collections are switched off on this platform. */
+export function isCollectionsUnavailable(error: unknown): boolean {
+  return axios.isAxiosError(error) && error.response?.status === 404;
+}
+
+// Ask a customer for a mobile money payment that is credited to the balance.
+// Retrying with the same reference returns the same collection.
+export async function createCollection(data: CreateCollectionRequest): Promise<StablecoinCollection> {
+  const response = await apiClient.post<StablecoinCollection>('/tenant/wallet/collections', data);
+  return response.data;
+}
+
+// Collections, newest first (limit at most 100)
+export async function listCollections(limit: number = 50): Promise<StablecoinCollection[]> {
+  const response = await apiClient.get<{ collections: StablecoinCollection[] }>('/tenant/wallet/collections', { params: { limit } });
+  return response.data.collections ?? [];
+}
+
+// Get a single collection by its reference
+export async function getCollection(reference: string): Promise<StablecoinCollection> {
+  const response = await apiClient.get<StablecoinCollection>(`/tenant/wallet/collections/${encodeURIComponent(reference)}`);
   return response.data;
 }

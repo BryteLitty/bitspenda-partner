@@ -8,7 +8,8 @@
 //   GET  /__mock/requests        -> requests received since the last reset (method, path, body)
 //   POST /__mock/reset           -> clear the request log and restore the fixture state
 //   POST /__mock/state           -> merge JSON into the mutable state (e.g. {"country":"KE","scenario":"empty"})
-//                                   {"stablecoins":true} enables the stablecoin balance endpoints (403 otherwise)
+//                                   {"stablecoins":true} enables the stablecoin balance endpoints (403 otherwise);
+//                                   {"collections":false} switches collections off (404 on their routes)
 import http from 'node:http';
 import { buildFixtures, MOCK_API_PORT } from './fixtures.mjs';
 
@@ -143,6 +144,19 @@ function route(method, path, url, body, authorization) {
     return w ? [200, w] : [404, { error: { code: 'NOT_FOUND', message: 'withdrawal not found' } }];
   }
   if (method === 'POST' && payFromBalance) return [200, f.makeBalancePayout(payFromBalance[1], body)];
+
+  // Collections into the balance: 403 with stablecoins off, 404 when collections are switched off.
+  const collection = path.match(/^\/tenant\/wallet\/collections(?:\/([^/]+))?$/);
+  if (collection) {
+    if (!state.stablecoins) return [403, { error: { code: 'FORBIDDEN', message: 'stablecoin wallets are not enabled' } }];
+    if (state.collections === false) return [404, { error: { code: 'NOT_FOUND', message: 'not found' } }];
+    if (method === 'POST' && !collection[1]) return f.makeCollection(body);
+    if (method === 'GET' && !collection[1]) return [200, { collections: f.collections }];
+    if (method === 'GET') {
+      const c = f.readCollection(decodeURIComponent(collection[1]));
+      return c ? [200, c] : [404, { error: { code: 'NOT_FOUND', message: 'collection not found' } }];
+    }
+  }
 
   const read = path.match(/^\/tenant\/notifications\/([^/]+)\/read$/);
   if (method === 'POST' && read) {

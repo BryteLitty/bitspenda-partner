@@ -193,6 +193,40 @@ export function buildFixtures(state) {
     stablecoinWithdrawals: [
       { reference: 'wd-seed-1', asset: 'USDT', chain: 'trc20', address: 'TMockRecipient00000000000000000001', amount: '10.000000', fee: '1.000000', total: '11.000000', status: 'succeeded', tx_hash: 'mocktx00000000000000000000000000000000000000000000000000000003', created_at: iso(now - DAY), completed_at: iso(now - DAY + 60_000) },
     ],
+    // Collections into the balance (Ghana mobile money). 404 when state.collections is false.
+    collections: [
+      { reference: 'col-seed-2', status: 'failed', country: 'GH', currency: 'GHS', amount: '80.00', phone: '+233201112223', network: 'telecel', asset: 'USDT', rate: '0.079000', gross: '6.320000', fee: '0.063200', credited: '6.256800', message: 'the customer did not approve the payment', created_at: iso(now - DAY), completed_at: iso(now - DAY + 120_000) },
+      { reference: 'col-seed-1', status: 'succeeded', country: 'GH', currency: 'GHS', amount: '250.00', phone: '+233241234567', network: 'mtn', asset: 'USDT', rate: '0.079000', gross: '19.750000', fee: '0.197500', credited: '19.552500', created_at: iso(now - 2 * DAY), completed_at: iso(now - 2 * DAY + 60_000) },
+    ],
+    collectionPolls: {},
+    // Same reference + same details returns the same collection; other details answer 409.
+    makeCollection(body) {
+      const existing = this.collections.find((c) => c.reference === body?.reference);
+      if (existing) {
+        const same = existing.asset === body.asset && existing.phone === body.phone && existing.network === body.network && Number(existing.amount) === Number(body.amount);
+        return same ? [200, existing] : [409, { error: { code: 'CONFLICT', message: 'the reference was used for another collection' } }];
+      }
+      const amount = Number(body?.amount);
+      if (!(amount >= 1)) return [400, { error: { code: 'VALIDATION_ERROR', message: 'the amount is below the minimum of GHS 1.00' } }];
+      const gross = amount * 0.079;
+      const collection = {
+        reference: body.reference, status: 'pending', country: body.country, currency: body.currency, amount: amount.toFixed(2),
+        phone: body.phone, network: body.network, asset: body.asset, rate: '0.079000', gross: gross.toFixed(6), fee: (gross * 0.01).toFixed(6),
+        credited: (gross * 0.99).toFixed(6), created_at: iso(Date.now()),
+      };
+      this.collections.unshift(collection);
+      return [200, collection];
+    },
+    // A pending collection succeeds on its second status read, so polling can be watched.
+    readCollection(reference) {
+      const collection = this.collections.find((c) => c.reference === reference);
+      if (!collection) return null;
+      if (collection.status === 'pending') {
+        this.collectionPolls[reference] = (this.collectionPolls[reference] || 0) + 1;
+        if (this.collectionPolls[reference] >= 2) Object.assign(collection, { status: 'succeeded', completed_at: iso(Date.now()) });
+      }
+      return collection;
+    },
     makeDepositAddress(chain) {
       const assets = { trc20: ['USDT'], bep20: ['USDC', 'USDT'], base: ['USDC'] }[chain];
       if (!assets) return null;

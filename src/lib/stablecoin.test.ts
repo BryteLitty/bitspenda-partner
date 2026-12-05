@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareDecimals, formatStablecoin, isPositiveDecimal, networkLabel, networksForAsset } from './stablecoin.ts';
+import { compareDecimals, formatStablecoin, ghanaPhone, isPositiveDecimal, networkLabel, networksForAsset } from './stablecoin.ts';
 
 test('networksForAsset: only the networks that carry the asset', () => {
   assert.deepEqual(networksForAsset('USDT'), ['trc20', 'bep20']);
@@ -50,4 +50,17 @@ test('formatStablecoin keeps every significant decimal', () => {
   assert.equal(formatStablecoin('0012.3'), '12.30');
   assert.equal(formatStablecoin(undefined), '—');
   assert.equal(formatStablecoin('abc'), '—');
+});
+
+test('ghanaPhone: international form from local or international input', () => {
+  assert.equal(ghanaPhone('0241234567'), '+233241234567');
+  assert.equal(ghanaPhone('+233241234567'), '+233241234567');
+  assert.equal(ghanaPhone('024 123 4567'), '+233241234567');
+  assert.equal(ghanaPhone('+233 24-123-4567'), '+233241234567');
+  assert.equal(ghanaPhone('241234567'), null);
+  assert.equal(ghanaPhone('233241234567'), null);
+  assert.equal(ghanaPhone('+2330241234567'), null);
+  assert.equal(ghanaPhone('+234801234567'), null);
+  assert.equal(ghanaPhone('024123456'), null);
+  assert.equal(ghanaPhone(''), null);
 });

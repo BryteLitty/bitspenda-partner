@@ -182,3 +182,79 @@ test('payout: Lightning stays the default and is unchanged when a balance exists
   expect(quote.body).toEqual({ from_asset: 'BTC', to_currency: 'GHS', country: 'GH', source: 'onchain', chain: 'lightning', settlement_amount: '100', settlement_currency: 'GHS' });
   expect(await requestsTo(request, 'POST', '/tenant/payouts/qt_new/pay-from-balance')).toHaveLength(0);
 });
+
+test('collect: sends the request once, shows rate, fee and credit, and polls until the customer pays', async ({ page, request }) => {
+  await enableStablecoins(request);
+  await page.goto('/wallet');
+  await page.getByRole('button', { name: 'Collect', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  // Ghana mobile money only: no country or currency to choose.
+  await expect(dialog.getByLabel('Amount (GHS)')).toBeVisible();
+  await expect(dialog.getByRole('radiogroup', { name: 'Mobile money network' }).getByRole('radio')).toHaveText(['MTN', 'Telecel', 'AirtelTigo']);
+
+  await dialog.getByLabel('Amount (GHS)').fill('250');
+  await dialog.getByLabel('Customer phone').fill('12345');
+  await dialog.getByRole('button', { name: 'Send payment prompt' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Enter a Ghana mobile number');
+  expect(await requestsTo(request, 'POST', '/tenant/wallet/collections')).toHaveLength(0);
+
+  await dialog.getByLabel('Customer phone').fill('024 123 4567');
+  await dialog.getByRole('radio', { name: 'Telecel' }).click();
+  await dialog.getByRole('button', { name: 'Send payment prompt' }).click();
+
+  await expect(dialog.getByRole('heading', { name: 'Collection requested' })).toBeVisible();
+  await expect(dialog.getByText('Pending')).toBeVisible();
+  await expect(dialog.getByText('1 GHS = 0.079 USDT')).toBeVisible();
+  await expect(dialog.getByText('0.1975 USDT')).toBeVisible();
+  await expect(dialog.getByText('Credited when paid')).toBeVisible();
+  await expect(dialog.getByText('19.5525 USDT')).toBeVisible();
+
+  const [sent] = await requestsTo(request, 'POST', '/tenant/wallet/collections');
+  expect(sent.body).toMatchObject({ asset: 'USDT', country: 'GH', currency: 'GHS', amount: '250', phone: '+233241234567', network: 'telecel' });
+  const reference = String(sent.body?.reference);
+  expect(reference).toMatch(/^col-/);
+
+  // The mock settles the collection on its second status read.
+  await expect(dialog.getByText('Succeeded')).toBeVisible({ timeout: 15_000 });
+  await expect(dialog.getByText('Credited', { exact: true })).toBeVisible();
+  // Polling stops once it is no longer pending.
+  const polls = (await requestsTo(request, 'GET', `/tenant/wallet/collections/${reference}`)).length;
+  await page.waitForTimeout(4000);
+  expect((await requestsTo(request, 'GET', `/tenant/wallet/collections/${reference}`)).length).toBe(polls);
+
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  const section = page.getByRole('region', { name: 'Stablecoins' });
+  await section.getByRole('tab', { name: 'Collections' }).click();
+  const table = section.getByRole('table', { name: 'Stablecoin collections' });
+  await expect(table.getByRole('row')).toHaveCount(4);
+  await table.getByRole('button', { name: '+233201112223' }).click();
+  await expect(page.getByRole('dialog').getByText('the customer did not approve the payment')).toBeVisible();
+});
+
+test('collect: an API refusal shows its message, and a retry reuses the reference', async ({ page, request }) => {
+  await enableStablecoins(request);
+  await page.goto('/wallet');
+  await page.getByRole('button', { name: 'Collect', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Amount (GHS)').fill('0.5');
+  await dialog.getByLabel('Customer phone').fill('+233241234567');
+  await dialog.getByRole('button', { name: 'Send payment prompt' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('the amount is below the minimum');
+  await dialog.getByRole('button', { name: 'Send payment prompt' }).click();
+  await expect.poll(async () => (await requestsTo(request, 'POST', '/tenant/wallet/collections')).length).toBe(2);
+  const [first, retry] = await requestsTo(request, 'POST', '/tenant/wallet/collections');
+  expect(retry.body?.reference).toBe(first.body?.reference);
+});
+
+test('collections switched off (404): no Collect action, the rest of the section works', async ({ page, request }) => {
+  await request.post(`${MOCK_API_URL}/__mock/state`, { data: { stablecoins: true, collections: false } });
+  const notFound = page.waitForResponse((r) => new URL(r.url()).pathname === '/tenant/wallet/collections' && r.status() === 404);
+  await page.goto('/wallet');
+  await notFound;
+  const section = page.getByRole('region', { name: 'Stablecoins' });
+  await expect(section.getByRole('button', { name: 'Deposit', exact: true })).toBeVisible();
+  await expect(section.getByRole('button', { name: 'Collect', exact: true })).toHaveCount(0);
+  await expect(section.getByRole('tab', { name: 'Collections' })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+});
