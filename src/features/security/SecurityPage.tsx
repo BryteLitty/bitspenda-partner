@@ -32,11 +32,20 @@ export function SecurityPage() {
   const [showDisableMFA, setShowDisableMFA] = useState(false);
   const [disablePassword, setDisablePassword] = useState('');
 
+  // Adding a passkey or turning on two-factor needs proof it is the admin: their password, or,
+  // once the account has a passkey, that passkey (the browser asks for it).
+  const [confirmPassword, setConfirmPassword] = useState('');
+
   const [passkeyName, setPasskeyName] = useState('');
   const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [showAddPasskey, setShowAddPasskey] = useState(false);
 
   const supportsPasskey = supportsWebAuthn();
+  const confirmsWithPasskey = passkeys.length > 0;
+  const needsPassword = !confirmsWithPasskey;
+  const confirmation = (): Promise<authApi.Confirmation> =>
+    confirmsWithPasskey ? authApi.confirmWithPasskey() : Promise.resolve({ password: confirmPassword });
+  const cancelled = (err: unknown) => err instanceof Error && err.name === 'NotAllowedError';
 
   const loadSecurityData = async () => {
     setLoading(true);
@@ -78,11 +87,12 @@ export function SecurityPage() {
     setMfaLoading(true);
     setError('');
     try {
-      await authApi.verifyTOTPSetup(verifyCode);
+      await authApi.verifyTOTPSetup(verifyCode, await confirmation());
+      setConfirmPassword('');
       setShowBackupCodes(true);
       toast.success('MFA enabled');
     } catch (err) {
-      setError(getErrorMessage(err));
+      setError(cancelled(err) ? 'Passkey confirmation was cancelled' : getErrorMessage(err));
     } finally {
       setMfaLoading(false);
     }
@@ -134,7 +144,7 @@ export function SecurityPage() {
     setPasskeyLoading(true);
     setError('');
     try {
-      const { options } = await authApi.registerPasskeyStart();
+      const { options } = await authApi.registerPasskeyStart(await confirmation());
       const credential = await navigator.credentials.create({ publicKey: options });
 
       if (!credential || !(credential instanceof PublicKeyCredential)) {
@@ -144,10 +154,11 @@ export function SecurityPage() {
       await authApi.registerPasskeyFinish(passkeyName, credential);
       setShowAddPasskey(false);
       setPasskeyName('');
+      setConfirmPassword('');
       toast.success('Passkey added');
       loadSecurityData();
     } catch (err) {
-      if (err instanceof Error && err.name === 'NotAllowedError') {
+      if (cancelled(err)) {
         setError('Registration was cancelled');
       } else {
         setError(getErrorMessage(err));
@@ -158,13 +169,13 @@ export function SecurityPage() {
   };
 
   const handleDeletePasskey = async (id: string, name: string) => {
-    if (!confirm(`Delete "${name}"?`)) return;
+    if (!confirm(`Delete "${name}"? You'll confirm with one of your passkeys.`)) return;
     try {
-      await authApi.deletePasskey(id);
+      await authApi.deletePasskey(id, await authApi.confirmWithPasskey());
       toast.success('Passkey deleted');
       loadSecurityData();
     } catch (err) {
-      toast.error(getErrorMessage(err));
+      toast.error(cancelled(err) ? 'Passkey confirmation was cancelled' : getErrorMessage(err));
     }
   };
 
@@ -257,11 +268,12 @@ export function SecurityPage() {
                     className="text-center tracking-widest max-w-[150px]"
                   />
                 </div>
+                <ConfirmIdentity needsPassword={needsPassword} id="mfa-confirm-password" value={confirmPassword} onChange={setConfirmPassword} />
                 <div className="flex gap-2">
-                  <Button variant="outline" size="sm" onClick={() => { setShowMFASetup(false); setMfaSetupData(null); }}>
+                  <Button variant="outline" size="sm" onClick={() => { setShowMFASetup(false); setMfaSetupData(null); setConfirmPassword(''); }}>
                     Cancel
                   </Button>
-                  <Button size="sm" onClick={handleVerifyMFA} disabled={mfaLoading || verifyCode.length !== 6}>
+                  <Button size="sm" onClick={handleVerifyMFA} disabled={mfaLoading || verifyCode.length !== 6 || (needsPassword && !confirmPassword)}>
                     {mfaLoading ? <LoadingSpinner size="sm" /> : 'Verify'}
                   </Button>
                 </div>
@@ -331,19 +343,21 @@ export function SecurityPage() {
               {showAddPasskey && (
                 <div className="space-y-4 pt-4 border-t">
                   <div className="space-y-2">
-                    <Label>Passkey name</Label>
+                    <Label htmlFor="passkey-name">Passkey name</Label>
                     <Input
+                      id="passkey-name"
                       value={passkeyName}
                       onChange={(e) => setPasskeyName(e.target.value)}
                       placeholder="e.g., MacBook Pro"
                       className="max-w-xs"
                     />
                   </div>
+                  <ConfirmIdentity needsPassword={needsPassword} id="passkey-confirm-password" value={confirmPassword} onChange={setConfirmPassword} />
                   <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => { setShowAddPasskey(false); setPasskeyName(''); }}>
+                    <Button variant="outline" size="sm" onClick={() => { setShowAddPasskey(false); setPasskeyName(''); setConfirmPassword(''); }}>
                       Cancel
                     </Button>
-                    <Button size="sm" onClick={handleAddPasskey} disabled={passkeyLoading || !passkeyName.trim()}>
+                    <Button size="sm" onClick={handleAddPasskey} disabled={passkeyLoading || !passkeyName.trim() || (needsPassword && !confirmPassword)}>
                       {passkeyLoading ? <LoadingSpinner size="sm" /> : 'Register'}
                     </Button>
                   </div>
@@ -357,6 +371,19 @@ export function SecurityPage() {
           </Card>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Asks for the admin's password, or says their passkey will be asked for, before a sign-in change. */
+function ConfirmIdentity({ needsPassword, id, value, onChange }: { needsPassword: boolean; id: string; value: string; onChange: (value: string) => void }) {
+  if (!needsPassword) {
+    return <p className="text-xs text-muted-foreground">You'll confirm it's you with one of your passkeys.</p>;
+  }
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>Confirm your password</Label>
+      <PasswordInput id={id} value={value} onChange={(e) => onChange(e.target.value)} autoComplete="current-password" wrapperClassName="max-w-xs" />
     </div>
   );
 }
