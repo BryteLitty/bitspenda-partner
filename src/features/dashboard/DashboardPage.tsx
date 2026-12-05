@@ -15,6 +15,8 @@ import { useAuthStore } from '@/stores/authStore';
 import { useAsync } from '@/hooks/useAsync';
 import * as payoutsApi from '@/api/payouts';
 import * as walletApi from '@/api/wallet';
+import * as stablecoinApi from '@/api/stablecoin';
+import { formatStablecoin } from '@/lib/stablecoin';
 import * as kybApi from '@/api/kyb';
 import type { Payout } from '@/types/payout';
 import type { Invoice, Payment } from '@/types/wallet';
@@ -47,7 +49,7 @@ const TYPE_META: Record<ActivityType, { label: string; icon: React.ReactNode }> 
 };
 
 async function loadDashboard() {
-  const [stats, payouts, balance, rate, invoices, payments, kyb] = await Promise.all([
+  const [stats, payouts, balance, rate, invoices, payments, kyb, stablecoins] = await Promise.all([
     payoutsApi.getPayoutStats(),
     payoutsApi.listPayouts({ page: 1, per_page: 100 }),
     walletApi.getBalance().catch(() => null),
@@ -55,6 +57,8 @@ async function loadDashboard() {
     walletApi.listInvoices(10, 0).catch(() => null),
     walletApi.listPayments(10, 0).catch(() => null),
     kybApi.getKYBStatus().catch(() => null),
+    // Empty while stablecoins are not enabled (the API answers 403).
+    stablecoinApi.getStablecoinBalances().catch(() => []),
   ]);
   return {
     stats,
@@ -64,6 +68,7 @@ async function loadDashboard() {
     invoices: invoices?.data ?? [],
     payments: payments?.data ?? [],
     kybStatus: (kyb?.status ?? null) as KYBStatus | null,
+    stablecoins,
   };
 }
 
@@ -146,6 +151,15 @@ export function DashboardPage() {
   }, [data]);
 
   const balanceUsd = data?.balance ? satsToUsd(data.balance.available_sats, data.btcUsd) : null;
+  // With stablecoins on, the balance card is the whole wallet: Bitcoin at the current rate plus
+  // USDT and USDC at $1 (display only), with the amount per coin underneath.
+  const stablecoins = data?.stablecoins ?? [];
+  const multiAsset = stablecoins.length > 0;
+  const totalUsd = (balanceUsd ?? 0) + stablecoins.reduce((sum, b) => sum + (toNumber(b.available) ?? 0), 0);
+  const breakdown = [
+    ...(data?.balance ? [formatSats(data.balance.available_sats, { compact: true })] : []),
+    ...stablecoins.map((b) => formatStablecoin(b.available, b.asset)),
+  ].join(' · ');
   const description = admin?.first_name ? `Welcome back, ${admin.first_name}. Here's how your account is doing.` : "Here's how your account is doing.";
 
   return (
@@ -179,17 +193,23 @@ export function DashboardPage() {
               to="/wallet"
               loading={loading}
               label="Available balance"
-              value={data?.balance ? (balanceUsd === null ? formatSats(data.balance.available_sats, { compact: true }) : formatUsd(balanceUsd)) : formatUsd(0)}
+              value={
+                multiAsset
+                  ? `≈ ${formatUsd(totalUsd)}`
+                  : data?.balance ? (balanceUsd === null ? formatSats(data.balance.available_sats, { compact: true }) : formatUsd(balanceUsd)) : formatUsd(0)
+              }
               hint={
-                data?.balance
-                  ? balanceUsd === null
-                    ? 'USD rate unavailable'
-                    : formatSats(data.balance.available_sats)
-                  : 'Wallet not set up'
+                multiAsset
+                  ? breakdown
+                  : data?.balance
+                    ? balanceUsd === null
+                      ? 'USD rate unavailable'
+                      : formatSats(data.balance.available_sats)
+                    : 'Wallet not set up'
               }
               badge={data?.balance && data.balance.status !== 'active' ? <StatusBadge status={data.balance.status} /> : undefined}
               icon={<Wallet />}
-              art={<CoinIcon kind="btc" size={32} />}
+              art={multiAsset ? undefined : <CoinIcon kind="btc" size={32} />}
             />
             <StatCard
               loading={loading}
@@ -218,7 +238,7 @@ export function DashboardPage() {
             <h2 id="move-money-title" className="mb-3 font-heading text-lg font-semibold">Move money</h2>
             <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
               <ActionTile title="Send payout" description="Pay out to banks and mobile money" icon={Send} onClick={() => setShowCreate(true)} />
-              <ActionTile title="Receive BTC" description="Create a Lightning invoice" icon={ArrowDownLeft} to="/wallet" />
+              <ActionTile title={multiAsset ? 'Receive' : 'Receive BTC'} description={multiAsset ? 'Bitcoin, USDT or USDC' : 'Create a Lightning invoice'} icon={ArrowDownLeft} to="/wallet" />
               <ActionTile title="Settle to fiat" description="Convert checkout payments automatically" icon={RefreshCw} to="/checkout/settings" />
             </div>
           </section>

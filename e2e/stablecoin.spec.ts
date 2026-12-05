@@ -303,3 +303,21 @@ test('Bitcoin is one of the Receive and Send options and opens the same Lightnin
   await expect(page.getByRole('heading', { name: 'Send bitcoin' })).toBeVisible();
   await expect(page.getByRole('radiogroup', { name: 'Pay with' })).toBeVisible();
 });
+
+test('dashboard: the balance card is the whole wallet when stablecoins are on', async ({ page, request }) => {
+  await enableStablecoins(request);
+  await page.goto('/dashboard');
+  const card = page.getByRole('region', { name: 'Key figures' }).getByRole('link', { name: /Available balance/ });
+  await expect(card).toContainText('120.50 USDT · 0.00 USDC');
+  const money = (text: string | null) => Number((text ?? '').replace(/[^0-9.]/g, ''));
+  const total = money(await card.getByText(/^≈ \$/).textContent());
+
+  // With stablecoins off the same card is the Bitcoin balance; the total is that plus 120.50.
+  await request.post(`${MOCK_API_URL}/__mock/reset`);
+  await page.reload();
+  const btcOnly = page.getByRole('region', { name: 'Key figures' }).getByRole('link', { name: /Available balance/ });
+  await expect(btcOnly.getByText(/sats$/)).toBeVisible();
+  const btc = money(await btcOnly.getByText(/^\$[\d,]+\.\d{2}$/).textContent());
+  expect(Math.abs(total - (btc + 120.5))).toBeLessThan(0.02);
+  await expect(page.getByText('Receive BTC')).toBeVisible();
+});
