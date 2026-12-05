@@ -1,31 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Inbox, RefreshCw, Smartphone } from 'lucide-react';
-import { Card } from '@/components/ui/card';
+import { AlertTriangle, ArrowUpRight, Inbox, RefreshCw, Smartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { StatCard } from '@/components/ui/stat-card';
 import { StatusBadge } from '@/components/ui/status-badge';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogBody, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { TableContainer, Table, TableCaption, THead, TBody, Tr, Th, Td, RowAction, TableSkeletonRows } from '@/components/ui/table';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { CopyButton } from '@/components/shared/CopyButton';
-import { CoinIcon, type CoinKind } from '@/components/brand/CoinIcon';
 import { DetailRow, HashRow } from '@/features/transactions/TransactionDialogs';
-import { useAsync } from '@/hooks/useAsync';
 import * as stablecoinApi from '@/api/stablecoin';
 import { getErrorMessage } from '@/api/client';
 import type { DepositAddress, StablecoinBalance, StablecoinCollection, StablecoinWithdrawal } from '@/types/stablecoin';
 import { formatCurrency, formatDateTime, isValidAmountInput } from '@/lib/format';
-import { STABLECOIN_NETWORKS, compareDecimals, formatStablecoin, ghanaPhone, isPositiveDecimal, networkLabel, networksForAsset } from '@/lib/stablecoin';
+import { compareDecimals, formatStablecoin, ghanaPhone, isPositiveDecimal, networkLabel, networksForAsset } from '@/lib/stablecoin';
 import { cn } from '@/lib/utils';
-
-const LIST_LIMIT = 50;
-
-const COIN_KINDS: Record<string, CoinKind> = { USDT: 'usdt', USDC: 'usdc' };
+import type { Stablecoins } from './useStablecoins';
 
 // Collections exist for Ghana mobile money only.
 const COLLECTION_COUNTRY = 'GH';
@@ -74,8 +67,27 @@ function Choice({ label, options, value, onChange }: { label: string; options: {
   );
 }
 
-function DepositDialog({ addresses, networks, onCreated, onClose }: { addresses: DepositAddress[]; networks: string[]; onCreated: (address: DepositAddress) => void; onClose: () => void }) {
-  const [chain, setChain] = useState(networks[0] ?? '');
+function Select({ id, label, options, value, onChange }: { id: string; label: string; options: { value: string; label: string }[]; value: string; onChange: (value: string) => void }) {
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>{label}</Label>
+      <select
+        id={id}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>{option.label}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function DepositDialog({ asset, addresses, networks, onCreated, onClose }: { asset: string; addresses: DepositAddress[]; networks: string[]; onCreated: (address: DepositAddress) => void; onClose: () => void }) {
+  const assetNetworks = networksForAsset(asset, networks);
+  const [chain, setChain] = useState(assetNetworks[0] ?? '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const current = addresses.find((a) => a.chain === chain);
@@ -96,14 +108,15 @@ function DepositDialog({ addresses, networks, onCreated, onClose }: { addresses:
     <Dialog open onOpenChange={(o) => !o && !loading && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Deposit stablecoins</DialogTitle>
-          <DialogDescription>Pick a network, then send to your address on that network.</DialogDescription>
+          <DialogTitle>Receive {asset}</DialogTitle>
+          <DialogDescription>Pick the network, then send {asset} to your address on that network.</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-4">
           {error && <FormError message={error} />}
-          <Choice
+          <Select
+            id="deposit-network"
             label="Network"
-            options={networks.map((n) => ({ value: n, label: networkLabel(n) }))}
+            options={assetNetworks.map((n) => ({ value: n, label: networkLabel(n) }))}
             value={chain}
             onChange={(next) => { setChain(next); setError(''); }}
           />
@@ -134,7 +147,7 @@ function DepositDialog({ addresses, networks, onCreated, onClose }: { addresses:
             </div>
           ) : (
             <div className="flex flex-col items-center gap-3 rounded-lg bg-muted/60 px-4 py-6 text-center">
-              <p className="text-sm text-muted-foreground">You don't have a {networkLabel(chain)} deposit address yet.</p>
+              <p className="text-sm text-muted-foreground">{chain ? `You don't have a ${networkLabel(chain)} deposit address yet.` : `${asset} can't be received on any available network.`}</p>
               <Button onClick={create} disabled={loading || !chain}>{loading ? 'Getting address…' : 'Get deposit address'}</Button>
             </div>
           )}
@@ -185,8 +198,8 @@ function WithdrawalDetails({ withdrawal, onChange }: { withdrawal: StablecoinWit
   );
 }
 
-function WithdrawDialog({ balances, networks, onClose, onSent }: { balances: StablecoinBalance[]; networks: string[]; onClose: () => void; onSent: () => void }) {
-  const [asset, setAsset] = useState(() => (balances.find((b) => isPositiveDecimal(b.available)) ?? balances[0]).asset);
+function WithdrawDialog({ balance, networks, onClose, onSent }: { balance: StablecoinBalance; networks: string[]; onClose: () => void; onSent: () => void }) {
+  const asset = balance.asset;
   const assetNetworks = networksForAsset(asset, networks);
   const [chain, setChain] = useState(assetNetworks[0] ?? '');
   const [address, setAddress] = useState('');
@@ -199,17 +212,10 @@ function WithdrawDialog({ balances, networks, onClose, onSent }: { balances: Sta
   // that timed out but went through is not sent twice. Changed details get a new reference.
   const submission = useRef<{ key: string; reference: string } | null>(null);
 
-  const balance = balances.find((b) => b.asset === asset);
-  const decimals = balance?.decimals ?? 6;
-  const available = balance?.available ?? '0';
+  const decimals = balance.decimals;
+  const available = balance.available;
   const sendAmount = amount.replace(/\.$/, '');
   const sendAddress = address.trim();
-
-  const selectAsset = (next: string) => {
-    setAsset(next);
-    setChain(networksForAsset(next, networks)[0] ?? '');
-    setError('');
-  };
 
   const review = (e: React.FormEvent) => {
     e.preventDefault();
@@ -240,7 +246,7 @@ function WithdrawDialog({ balances, networks, onClose, onSent }: { balances: Sta
     <Dialog open onOpenChange={(o) => !o && !loading && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{result ? 'Withdrawal submitted' : step === 'confirm' ? 'Confirm withdrawal' : 'Withdraw stablecoins'}</DialogTitle>
+          <DialogTitle>{result ? 'Withdrawal submitted' : step === 'confirm' ? 'Confirm withdrawal' : `Send ${asset}`}</DialogTitle>
           <DialogDescription>
             {result ? 'Its status updates in your withdrawals list.' : `Available: ${formatStablecoin(available, asset)}`}
           </DialogDescription>
@@ -278,8 +284,7 @@ function WithdrawDialog({ balances, networks, onClose, onSent }: { balances: Sta
           <form onSubmit={review} className="contents">
             <DialogBody className="space-y-4">
               {error && <FormError message={error} />}
-              {balances.length > 1 && <Choice label="Asset" options={balances.map((b) => ({ value: b.asset, label: b.asset }))} value={asset} onChange={selectAsset} />}
-              <Choice label="Network" options={assetNetworks.map((n) => ({ value: n, label: networkLabel(n) }))} value={chain} onChange={setChain} />
+              <Select id="withdraw-network" label="Network" options={assetNetworks.map((n) => ({ value: n, label: networkLabel(n) }))} value={chain} onChange={setChain} />
               <div className="space-y-2">
                 <Label htmlFor="withdraw-address">Address</Label>
                 <Input id="withdraw-address" placeholder={`${asset} address on ${chain ? networkLabel(chain) : 'the network'}`} value={address} onChange={(e) => setAddress(e.target.value)} className="font-mono text-sm" autoComplete="off" spellCheck={false} required />
@@ -435,7 +440,7 @@ function CollectDialog({ balances, onClose, onCreated }: { balances: StablecoinB
                 <Label htmlFor="collect-phone">Customer phone</Label>
                 <Input id="collect-phone" type="tel" inputMode="tel" placeholder="024 123 4567" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="off" required />
               </div>
-              <Choice label="Mobile money network" options={MOMO_NETWORKS} value={network} onChange={setNetwork} />
+              <Select id="collect-network" label="Mobile money network" options={MOMO_NETWORKS} value={network} onChange={setNetwork} />
               <p className="text-xs text-muted-foreground">The rate, fee and the amount credited are shown once the request is sent. Your balance is credited only when the customer pays.</p>
             </DialogBody>
             <DialogFooter>
@@ -465,224 +470,165 @@ function CollectionDialog({ collection, onClose }: { collection: StablecoinColle
   );
 }
 
-function StablecoinWallet({ balances, refreshing, onReload }: { balances: StablecoinBalance[]; refreshing: boolean; onReload: () => void }) {
-  const [dialog, setDialog] = useState<'deposit' | 'withdraw' | 'collect' | null>(null);
-  const [selected, setSelected] = useState<StablecoinWithdrawal | null>(null);
-  const [selectedCollection, setSelectedCollection] = useState<StablecoinCollection | null>(null);
-  const [tab, setTab] = useState('deposits');
-
-  const addresses = useAsync(stablecoinApi.listDepositAddresses, 'stablecoin-addresses');
-  const deposits = useAsync(() => stablecoinApi.listStablecoinDeposits(LIST_LIMIT), 'stablecoin-deposits');
-  const withdrawals = useAsync(() => stablecoinApi.listStablecoinWithdrawals(LIST_LIMIT), 'stablecoin-withdrawals');
-
-  // null: the collection routes answer 404, so collections are switched off on this platform.
-  const collections = useAsync(
-    () => stablecoinApi.listCollections(LIST_LIMIT).catch((err) => {
-      if (stablecoinApi.isCollectionsUnavailable(err)) return null;
-      throw err;
-    }),
-    'stablecoin-collections',
-  );
-  const collectionsOn = collections.data !== null && !(collections.loading && collections.data === undefined);
-
-  const networks = addresses.data?.networks ?? STABLECOIN_NETWORKS;
-  const reloadAll = () => {
-    onReload();
-    addresses.reload();
-    deposits.reload();
-    withdrawals.reload();
-    collections.reload();
-  };
-  const busy = refreshing || deposits.refreshing || withdrawals.refreshing || collections.refreshing;
-
+/** The stablecoin tabs of the wallet's activity card. */
+export function StablecoinTabTriggers({ s }: { s: Stablecoins }) {
   return (
-    <section aria-labelledby="stablecoins-title" className="space-y-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0">
-          <h2 id="stablecoins-title" className="font-heading text-lg font-semibold">Stablecoins</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Your USDT and USDC balances, deposits and withdrawals.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="icon" onClick={reloadAll} disabled={busy} aria-label="Refresh stablecoins" title="Refresh">
-            <RefreshCw aria-hidden="true" className={cn('h-4 w-4', busy && 'animate-spin')} />
-          </Button>
-          <Button variant="outline" onClick={() => setDialog('deposit')}>
-            <ArrowDownLeft aria-hidden="true" className="h-4 w-4" />
-            Deposit
-          </Button>
-          {collectionsOn && (
-            <Button variant="outline" onClick={() => setDialog('collect')}>
-              <Smartphone aria-hidden="true" className="h-4 w-4" />
-              Collect
-            </Button>
-          )}
-          <Button onClick={() => setDialog('withdraw')} disabled={!balances.some((b) => isPositiveDecimal(b.available))}>
-            <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
-            Withdraw
-          </Button>
-        </div>
-      </div>
+    <>
+      <TabsTrigger value="stablecoin-deposits">Stablecoin deposits</TabsTrigger>
+      <TabsTrigger value="stablecoin-withdrawals">Stablecoin withdrawals</TabsTrigger>
+      {s.collectionsOn && <TabsTrigger value="stablecoin-collections">Collections</TabsTrigger>}
+    </>
+  );
+}
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-        {balances.map((b) => (
-          <StatCard
-            key={b.asset}
-            label={`${b.asset} available`}
-            value={formatStablecoin(b.available, b.asset)}
-            hint={`Reserved: ${formatStablecoin(b.reserved, b.asset)}`}
-            art={COIN_KINDS[b.asset] ? <CoinIcon kind={COIN_KINDS[b.asset]} size={32} /> : undefined}
-          />
-        ))}
-      </div>
-
-      <Card className="overflow-hidden">
-        <Tabs value={tab} onValueChange={setTab}>
-          <div className="border-b px-5 pt-3">
-            <TabsList>
-              <TabsTrigger value="deposits">Stablecoin deposits</TabsTrigger>
-              <TabsTrigger value="withdrawals">Withdrawals</TabsTrigger>
-              {collectionsOn && <TabsTrigger value="collections">Collections</TabsTrigger>}
-            </TabsList>
-          </div>
-
-          <TabsContent value="deposits" className="m-0">
-            {deposits.error ? (
-              <ErrorState message={deposits.error} onRetry={deposits.reload} />
-            ) : !deposits.loading && deposits.data?.length === 0 ? (
-              <EmptyState icon={<Inbox />} title="No stablecoin deposits yet" description="Deposits credited to your balance will appear here." action={<Button variant="outline" onClick={() => setDialog('deposit')}>Deposit</Button>} />
-            ) : (
-              <TableContainer className={cn(deposits.refreshing && 'opacity-60')}>
-                <Table>
-                  <TableCaption hidden>Stablecoin deposits</TableCaption>
-                  <THead>
-                    <tr>
-                      <Th>Asset</Th>
-                      <Th numeric>Amount</Th>
-                      <Th numeric className="hidden sm:table-cell">Fee</Th>
-                      <Th numeric>Credited</Th>
-                      <Th className="hidden lg:table-cell">Transaction</Th>
-                      <Th numeric className="hidden md:table-cell">Date</Th>
-                    </tr>
-                  </THead>
-                  <TBody>
-                    {deposits.loading ? (
-                      <TableSkeletonRows cols={6} rows={4} />
-                    ) : (
-                      deposits.data?.map((d) => (
-                        <Tr key={d.id}>
-                          <Td>
-                            <span className="font-medium">{d.asset}</span>
-                            <p className="text-xs text-muted-foreground">{networkLabel(d.chain)}</p>
-                          </Td>
-                          <Td numeric>{formatStablecoin(d.amount)}</Td>
-                          <Td numeric className="hidden text-muted-foreground sm:table-cell">{formatStablecoin(d.fee)}</Td>
-                          <Td numeric className="font-medium">{formatStablecoin(d.credited)}</Td>
-                          <Td className="hidden lg:table-cell">
-                            {d.tx_hash && (
-                              <span className="flex items-center gap-1">
-                                <code className="font-mono text-xs" title={d.tx_hash}>{d.tx_hash.length > 20 ? `${d.tx_hash.slice(0, 10)}…${d.tx_hash.slice(-6)}` : d.tx_hash}</code>
-                                <CopyButton value={d.tx_hash} label="Transaction hash" />
-                              </span>
-                            )}
-                          </Td>
-                          <Td numeric className="hidden text-muted-foreground md:table-cell">{formatDateTime(d.credited_at)}</Td>
-                        </Tr>
-                      ))
-                    )}
-                  </TBody>
-                </Table>
-              </TableContainer>
-            )}
-          </TabsContent>
-
-          <TabsContent value="withdrawals" className="m-0">
-            {withdrawals.error ? (
-              <ErrorState message={withdrawals.error} onRetry={withdrawals.reload} />
-            ) : !withdrawals.loading && withdrawals.data?.length === 0 ? (
-              <EmptyState icon={<ArrowUpRight />} title="No withdrawals yet" description="Stablecoins you send from your balance will appear here." />
-            ) : (
-              <TableContainer className={cn(withdrawals.refreshing && 'opacity-60')}>
-                <Table>
-                  <TableCaption hidden>Stablecoin withdrawals</TableCaption>
-                  <THead>
-                    <tr>
-                      <Th>To</Th>
-                      <Th>Status</Th>
-                      <Th numeric>Amount</Th>
-                      <Th numeric className="hidden sm:table-cell">Fee</Th>
-                      <Th numeric className="hidden md:table-cell">Created</Th>
-                    </tr>
-                  </THead>
-                  <TBody>
-                    {withdrawals.loading ? (
-                      <TableSkeletonRows cols={5} rows={4} />
-                    ) : (
-                      withdrawals.data?.map((w) => (
-                        <Tr key={w.reference} interactive>
-                          <Td>
-                            <RowAction onClick={() => setSelected(w)} className="block max-w-[14rem] truncate font-mono text-xs font-medium">{w.address}</RowAction>
-                            <p className="text-xs text-muted-foreground">{w.asset} · {networkLabel(w.chain)}</p>
-                          </Td>
-                          <Td><StatusBadge status={w.status} /></Td>
-                          <Td numeric className="font-medium">{formatStablecoin(w.amount, w.asset)}</Td>
-                          <Td numeric className="hidden text-muted-foreground sm:table-cell">{formatStablecoin(w.fee)}</Td>
-                          <Td numeric className="hidden text-muted-foreground md:table-cell">{formatDateTime(w.created_at)}</Td>
-                        </Tr>
-                      ))
-                    )}
-                  </TBody>
-                </Table>
-              </TableContainer>
-            )}
-          </TabsContent>
-
-          {collectionsOn && (
-            <TabsContent value="collections" className="m-0">
-              {collections.error ? (
-                <ErrorState message={collections.error} onRetry={collections.reload} />
-              ) : !collections.loading && collections.data?.length === 0 ? (
-                <EmptyState icon={<Smartphone />} title="No collections yet" description="Mobile money payments you collect from customers will appear here." action={<Button variant="outline" onClick={() => setDialog('collect')}>Collect</Button>} />
+export function StablecoinTabPanels({ s }: { s: Stablecoins }) {
+  return (
+    <>
+    <TabsContent value="stablecoin-deposits" className="m-0">
+      {s.deposits.error ? (
+        <ErrorState message={s.deposits.error} onRetry={s.deposits.reload} />
+      ) : !s.deposits.loading && s.deposits.data?.length === 0 ? (
+        <EmptyState icon={<Inbox />} title="No stablecoin deposits yet" description="Deposits credited to your balance will appear here." />
+      ) : (
+        <TableContainer className={cn(s.deposits.refreshing && 'opacity-60')}>
+          <Table>
+            <TableCaption hidden>Stablecoin deposits</TableCaption>
+            <THead>
+              <tr>
+                <Th>Asset</Th>
+                <Th numeric>Amount</Th>
+                <Th numeric className="hidden sm:table-cell">Fee</Th>
+                <Th numeric>Credited</Th>
+                <Th className="hidden lg:table-cell">Transaction</Th>
+                <Th numeric className="hidden md:table-cell">Date</Th>
+              </tr>
+            </THead>
+            <TBody>
+              {s.deposits.loading ? (
+                <TableSkeletonRows cols={6} rows={4} />
               ) : (
-                <TableContainer className={cn(collections.refreshing && 'opacity-60')}>
-                  <Table>
-                    <TableCaption hidden>Stablecoin collections</TableCaption>
-                    <THead>
-                      <tr>
-                        <Th>Customer</Th>
-                        <Th>Status</Th>
-                        <Th numeric>Amount</Th>
-                        <Th numeric>Credited</Th>
-                        <Th numeric className="hidden md:table-cell">Created</Th>
-                      </tr>
-                    </THead>
-                    <TBody>
-                      {collections.loading ? (
-                        <TableSkeletonRows cols={5} rows={4} />
-                      ) : (
-                        collections.data?.map((c) => (
-                          <Tr key={c.reference} interactive>
-                            <Td>
-                              <RowAction onClick={() => setSelectedCollection(c)} className="num block font-medium">{c.phone}</RowAction>
-                              <p className="text-xs text-muted-foreground">{momoLabel(c.network)}</p>
-                            </Td>
-                            <Td><StatusBadge status={c.status} /></Td>
-                            <Td numeric className="font-medium">{formatCurrency(c.amount, c.currency)}</Td>
-                            <Td numeric className={cn(c.status !== 'succeeded' && 'text-muted-foreground')}>{c.status === 'failed' ? '—' : formatStablecoin(c.credited, c.asset)}</Td>
-                            <Td numeric className="hidden text-muted-foreground md:table-cell">{formatDateTime(c.created_at)}</Td>
-                          </Tr>
-                        ))
+                s.deposits.data?.map((d) => (
+                  <Tr key={d.id}>
+                    <Td>
+                      <span className="font-medium">{d.asset}</span>
+                      <p className="text-xs text-muted-foreground">{networkLabel(d.chain)}</p>
+                    </Td>
+                    <Td numeric>{formatStablecoin(d.amount)}</Td>
+                    <Td numeric className="hidden text-muted-foreground sm:table-cell">{formatStablecoin(d.fee)}</Td>
+                    <Td numeric className="font-medium">{formatStablecoin(d.credited)}</Td>
+                    <Td className="hidden lg:table-cell">
+                      {d.tx_hash && (
+                        <span className="flex items-center gap-1">
+                          <code className="font-mono text-xs" title={d.tx_hash}>{d.tx_hash.length > 20 ? `${d.tx_hash.slice(0, 10)}…${d.tx_hash.slice(-6)}` : d.tx_hash}</code>
+                          <CopyButton value={d.tx_hash} label="Transaction hash" />
+                        </span>
                       )}
-                    </TBody>
-                  </Table>
-                </TableContainer>
+                    </Td>
+                    <Td numeric className="hidden text-muted-foreground md:table-cell">{formatDateTime(d.credited_at)}</Td>
+                  </Tr>
+                ))
               )}
-            </TabsContent>
-          )}
-        </Tabs>
-      </Card>
+            </TBody>
+          </Table>
+        </TableContainer>
+      )}
+    </TabsContent>
 
-      {dialog === 'deposit' && (
+    <TabsContent value="stablecoin-withdrawals" className="m-0">
+      {s.withdrawals.error ? (
+        <ErrorState message={s.withdrawals.error} onRetry={s.withdrawals.reload} />
+      ) : !s.withdrawals.loading && s.withdrawals.data?.length === 0 ? (
+        <EmptyState icon={<ArrowUpRight />} title="No withdrawals yet" description="Stablecoins you send from your balance will appear here." />
+      ) : (
+        <TableContainer className={cn(s.withdrawals.refreshing && 'opacity-60')}>
+          <Table>
+            <TableCaption hidden>Stablecoin withdrawals</TableCaption>
+            <THead>
+              <tr>
+                <Th>To</Th>
+                <Th>Status</Th>
+                <Th numeric>Amount</Th>
+                <Th numeric className="hidden sm:table-cell">Fee</Th>
+                <Th numeric className="hidden md:table-cell">Created</Th>
+              </tr>
+            </THead>
+            <TBody>
+              {s.withdrawals.loading ? (
+                <TableSkeletonRows cols={5} rows={4} />
+              ) : (
+                s.withdrawals.data?.map((w) => (
+                  <Tr key={w.reference} interactive>
+                    <Td>
+                      <RowAction onClick={() => s.setSelectedWithdrawal(w)} className="block max-w-[14rem] truncate font-mono text-xs font-medium">{w.address}</RowAction>
+                      <p className="text-xs text-muted-foreground">{w.asset} · {networkLabel(w.chain)}</p>
+                    </Td>
+                    <Td><StatusBadge status={w.status} /></Td>
+                    <Td numeric className="font-medium">{formatStablecoin(w.amount, w.asset)}</Td>
+                    <Td numeric className="hidden text-muted-foreground sm:table-cell">{formatStablecoin(w.fee)}</Td>
+                    <Td numeric className="hidden text-muted-foreground md:table-cell">{formatDateTime(w.created_at)}</Td>
+                  </Tr>
+                ))
+              )}
+            </TBody>
+          </Table>
+        </TableContainer>
+      )}
+    </TabsContent>
+
+    {s.collectionsOn && (
+      <TabsContent value="stablecoin-collections" className="m-0">
+        {s.collections.error ? (
+          <ErrorState message={s.collections.error} onRetry={s.collections.reload} />
+        ) : !s.collections.loading && s.collections.data?.length === 0 ? (
+          <EmptyState icon={<Smartphone />} title="No collections yet" description="Mobile money payments you collect from customers will appear here." />
+        ) : (
+          <TableContainer className={cn(s.collections.refreshing && 'opacity-60')}>
+            <Table>
+              <TableCaption hidden>Stablecoin collections</TableCaption>
+              <THead>
+                <tr>
+                  <Th>Customer</Th>
+                  <Th>Status</Th>
+                  <Th numeric>Amount</Th>
+                  <Th numeric>Credited</Th>
+                  <Th numeric className="hidden md:table-cell">Created</Th>
+                </tr>
+              </THead>
+              <TBody>
+                {s.collections.loading ? (
+                  <TableSkeletonRows cols={5} rows={4} />
+                ) : (
+                  s.collections.data?.map((c) => (
+                    <Tr key={c.reference} interactive>
+                      <Td>
+                        <RowAction onClick={() => s.setSelectedCollection(c)} className="num block font-medium">{c.phone}</RowAction>
+                        <p className="text-xs text-muted-foreground">{momoLabel(c.network)}</p>
+                      </Td>
+                      <Td><StatusBadge status={c.status} /></Td>
+                      <Td numeric className="font-medium">{formatCurrency(c.amount, c.currency)}</Td>
+                      <Td numeric className={cn(c.status !== 'succeeded' && 'text-muted-foreground')}>{c.status === 'failed' ? '—' : formatStablecoin(c.credited, c.asset)}</Td>
+                      <Td numeric className="hidden text-muted-foreground md:table-cell">{formatDateTime(c.created_at)}</Td>
+                    </Tr>
+                  ))
+                )}
+              </TBody>
+            </Table>
+          </TableContainer>
+        )}
+      </TabsContent>
+    )}
+    </>
+  );
+}
+
+export function StablecoinDialogs({ s }: { s: Stablecoins }) {
+  const { networks, addresses, withdrawals, collections } = s;
+  const withdrawFrom = s.dialog?.kind === 'withdraw' ? s.balances.find((b) => b.asset === s.dialog?.asset) : undefined;
+  return (
+    <>
+      {s.dialog?.kind === 'deposit' && (
         <DepositDialog
+          asset={s.dialog.asset}
           addresses={addresses.data?.addresses ?? []}
           networks={networks}
           onCreated={(created) =>
@@ -691,41 +637,21 @@ function StablecoinWallet({ balances, refreshing, onReload }: { balances: Stable
               addresses: [...(prev?.addresses ?? []).filter((a) => a.chain !== created.chain), created],
             }))
           }
-          onClose={() => setDialog(null)}
+          onClose={() => s.setDialog(null)}
         />
       )}
-      {dialog === 'withdraw' && (
-        <WithdrawDialog balances={balances} networks={networks} onClose={() => setDialog(null)} onSent={() => { onReload(); withdrawals.reload(); }} />
+      {withdrawFrom && (
+        <WithdrawDialog balance={withdrawFrom} networks={networks} onClose={() => s.setDialog(null)} onSent={() => { s.reloadBalances(); withdrawals.reload(); }} />
       )}
-      {dialog === 'collect' && (
-        <CollectDialog balances={balances} onClose={() => { setDialog(null); collections.reload(); onReload(); }} onCreated={collections.reload} />
+      {s.dialog?.kind === 'collect' && (
+        <CollectDialog balances={s.balances} onClose={() => { s.setDialog(null); collections.reload(); s.reloadBalances(); }} onCreated={collections.reload} />
       )}
-      {selectedCollection && <CollectionDialog collection={selectedCollection} onClose={() => { setSelectedCollection(null); collections.reload(); onReload(); }} />}
-      {selected && <WithdrawalDialog withdrawal={selected} onClose={() => { setSelected(null); withdrawals.reload(); onReload(); }} />}
-    </section>
+      {s.selectedCollection && (
+        <CollectionDialog collection={s.selectedCollection} onClose={() => { s.setSelectedCollection(null); collections.reload(); s.reloadBalances(); }} />
+      )}
+      {s.selectedWithdrawal && (
+        <WithdrawalDialog withdrawal={s.selectedWithdrawal} onClose={() => { s.setSelectedWithdrawal(null); withdrawals.reload(); s.reloadBalances(); }} />
+      )}
+    </>
   );
-}
-
-/**
- * USDT / USDC balances on the wallet page. Renders nothing while stablecoins are not
- * enabled for the platform (the API answers 403), so the Bitcoin wallet is unaffected.
- */
-export function StablecoinSection() {
-  const balances = useAsync(
-    () => stablecoinApi.getStablecoinBalances().catch((err) => {
-      if (stablecoinApi.isStablecoinUnavailable(err)) return [];
-      throw err;
-    }),
-    'stablecoin-balances',
-  );
-
-  if (balances.error && !balances.data?.length) {
-    return (
-      <Card>
-        <ErrorState message={`Couldn't load your stablecoin balances. ${balances.error}`} onRetry={balances.reload} />
-      </Card>
-    );
-  }
-  if (!balances.data?.length) return null;
-  return <StablecoinWallet balances={balances.data} refreshing={balances.refreshing} onReload={balances.reload} />;
 }

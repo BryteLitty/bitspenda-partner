@@ -19,8 +19,14 @@ async function requestsTo(request: APIRequestContext, method: string, path: stri
   return all.filter((r) => r.method === method && r.path === path);
 }
 
+/** Receive / Send first ask which coin or method; pick one. */
+async function choose(page: Page, action: 'Receive' | 'Send', option: RegExp) {
+  await page.getByRole('button', { name: action, exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: option }).click();
+}
+
 async function fillWithdrawal(page: Page, amount: string) {
-  await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
+  await choose(page, 'Send', /^USDT/);
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Address').fill('TMockRecipient00000000000000000009');
   await dialog.getByLabel('Amount (USDT)').fill(amount);
@@ -33,9 +39,13 @@ test('not enabled (403): the wallet shows no stablecoin section and no error', a
   await page.goto('/wallet');
   await forbidden;
   await expect(page.getByRole('button', { name: 'Receive' })).toBeEnabled();
-  await expect(page.getByRole('heading', { name: 'Stablecoins' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: /Stablecoin/ })).toHaveCount(0);
+  await expect(page.getByText('Your wallets')).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+  // Receive and Send go straight to the Bitcoin dialogs, as before.
+  await page.getByRole('button', { name: 'Receive', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Receive bitcoin' })).toBeVisible();
 
   // The payout sheet offers Lightning only.
   await page.goto('/dashboard');
@@ -44,20 +54,33 @@ test('not enabled (403): the wallet shows no stablecoin section and no error', a
   await expect(page.getByRole('radiogroup', { name: 'Pay with' })).toHaveCount(0);
 });
 
-test('balances, deposits and withdrawals are listed', async ({ page, request }) => {
+test('one wallet: Bitcoin, USDT and USDC balances side by side, and one activity card', async ({ page, request }) => {
   await enableStablecoins(request);
   await page.goto('/wallet');
-  const section = page.getByRole('region', { name: 'Stablecoins' });
-  await expect(section.getByText('120.50 USDT', { exact: true })).toBeVisible();
-  await expect(section.getByText('Reserved: 4.00 USDT')).toBeVisible();
-  await expect(section.getByText('0.00 USDC', { exact: true })).toBeVisible();
+  const balances = page.getByRole('region', { name: 'Balances' });
+  // Total first (Bitcoin at the current rate plus stablecoins at $1), then each wallet with
+  // its USD value and its own amount.
+  const money = (text: string | null) => Number((text ?? '').replace(/[^0-9.]/g, ''));
+  const btcRow = balances.getByTestId('wallet-row-btc');
+  await expect(btcRow).toContainText('4,823,117 sats · 120,000 sats reserved');
+  const btc = money(await btcRow.getByText(/^\$[\d,]+\.\d{2}$/).textContent());
+  const total = money(await balances.getByTestId('wallet-total').textContent());
+  expect(Math.abs(total - (btc + 120_000 * (btc / 4_823_117) + 120.5 + 4))).toBeLessThan(0.02);
+  await expect(balances.getByTestId('wallet-row-usdt')).toContainText('$120.50');
+  await expect(balances.getByTestId('wallet-row-usdt')).toContainText('120.50 USDT · 4.00 reserved');
+  await expect(balances.getByTestId('wallet-row-usdc')).toContainText('0.00 USDC · 0.00 reserved');
+  await expect(balances.getByRole('list', { name: 'Share of available balance' })).toContainText('USDT 2.5%');
 
-  const deposits = section.getByRole('table', { name: 'Stablecoin deposits' });
+  // The Bitcoin tabs are still there, next to the stablecoin ones.
+  await expect(page.getByRole('tab', { name: /^Deposits/ })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /^Payments/ })).toBeVisible();
+  await page.getByRole('tab', { name: 'Stablecoin deposits' }).click();
+  const deposits = page.getByRole('table', { name: 'Stablecoin deposits' });
   await expect(deposits.getByRole('row')).toHaveCount(3);
   await expect(deposits.getByText('99.50')).toBeVisible();
 
-  await section.getByRole('tab', { name: 'Withdrawals' }).click();
-  const withdrawals = section.getByRole('table', { name: 'Stablecoin withdrawals' });
+  await page.getByRole('tab', { name: 'Stablecoin withdrawals' }).click();
+  const withdrawals = page.getByRole('table', { name: 'Stablecoin withdrawals' });
   await expect(withdrawals.getByText('Succeeded')).toBeVisible();
   await withdrawals.getByRole('button', { name: /TMockRecipient/ }).click();
   await expect(page.getByRole('dialog').getByText('11.00 USDT')).toBeVisible();
@@ -66,15 +89,17 @@ test('balances, deposits and withdrawals are listed', async ({ page, request }) 
 test('deposit: shows the address with the assets it accepts, and issues one for a new network', async ({ page, request }) => {
   await enableStablecoins(request);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Deposit', exact: true }).click();
+  await choose(page, 'Receive', /^USDT/);
   const dialog = page.getByRole('dialog');
+  // The network is a dropdown, limited to the networks that carry the coin.
+  await expect(dialog.getByLabel('Network').getByRole('option')).toHaveText(['Tron (TRC-20)', 'BNB Smart Chain (BEP-20)']);
   await expect(dialog.getByTestId('deposit-address')).toHaveText('TMockTronAddress0000000000000000001');
   await expect(dialog.getByText('Accepts: USDT')).toBeVisible();
   await expect(dialog.getByRole('img', { name: 'Deposit address QR code' })).toBeVisible();
   await expect(dialog.getByRole('note')).toContainText('Send only USDT on Tron (TRC-20)');
   await expect(dialog.getByRole('note')).toContainText('is lost');
 
-  await dialog.getByRole('radio', { name: 'BNB Smart Chain (BEP-20)' }).click();
+  await dialog.getByLabel('Network').selectOption('bep20');
   await dialog.getByRole('button', { name: 'Get deposit address' }).click();
   await expect(dialog.getByTestId('deposit-address')).toHaveText('0xMockbep20Address000000000000000000000001');
   await expect(dialog.getByText('Accepts: USDC, USDT')).toBeVisible();
@@ -84,14 +109,17 @@ test('deposit: shows the address with the assets it accepts, and issues one for 
 test('withdraw: network limited to the asset, confirm step, then fee, total and status', async ({ page, request }) => {
   await enableStablecoins(request);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Withdraw', exact: true }).click();
-  const networks = page.getByRole('dialog').getByRole('radiogroup', { name: 'Network' }).getByRole('radio');
-  await expect(networks).toHaveText(['Tron (TRC-20)', 'BNB Smart Chain (BEP-20)']);
-  await page.getByRole('dialog').getByRole('radio', { name: 'USDC' }).click();
-  await expect(networks).toHaveText(['BNB Smart Chain (BEP-20)', 'Base']);
-  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  // One Send: Bitcoin and each stablecoin with what is available; an empty balance can't be sent.
+  await expect(page.getByRole('dialog').getByRole('button', { name: /^Bitcoin.*sats available/ })).toBeEnabled();
+  await expect(page.getByRole('dialog').getByRole('button', { name: /^USDT.*120\.50 USDT available/ })).toBeEnabled();
+  await expect(page.getByRole('dialog').getByRole('button', { name: /^USDC/ })).toBeDisabled();
+  await page.keyboard.press('Escape');
 
   const dialog = await fillWithdrawal(page, '10.5');
+  await dialog.getByRole('button', { name: 'Back' }).click();
+  await expect(dialog.getByLabel('Network').getByRole('option')).toHaveText(['Tron (TRC-20)', 'BNB Smart Chain (BEP-20)']);
+  await dialog.getByRole('button', { name: 'Review' }).click();
   // Nothing is sent until the confirm step.
   await expect(dialog.getByRole('heading', { name: 'Confirm withdrawal' })).toBeVisible();
   expect(await requestsTo(request, 'POST', '/tenant/wallet/stablecoin-withdrawals')).toHaveLength(0);
@@ -186,11 +214,11 @@ test('payout: Lightning stays the default and is unchanged when a balance exists
 test('collect: sends the request once, shows rate, fee and credit, and polls until the customer pays', async ({ page, request }) => {
   await enableStablecoins(request);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Collect', exact: true }).click();
+  await choose(page, 'Receive', /^Mobile money/);
   const dialog = page.getByRole('dialog');
   // Ghana mobile money only: no country or currency to choose.
   await expect(dialog.getByLabel('Amount (GHS)')).toBeVisible();
-  await expect(dialog.getByRole('radiogroup', { name: 'Mobile money network' }).getByRole('radio')).toHaveText(['MTN', 'Telecel', 'AirtelTigo']);
+  await expect(dialog.getByLabel('Mobile money network').getByRole('option')).toHaveText(['MTN', 'Telecel', 'AirtelTigo']);
 
   await dialog.getByLabel('Amount (GHS)').fill('250');
   await dialog.getByLabel('Customer phone').fill('12345');
@@ -199,7 +227,7 @@ test('collect: sends the request once, shows rate, fee and credit, and polls unt
   expect(await requestsTo(request, 'POST', '/tenant/wallet/collections')).toHaveLength(0);
 
   await dialog.getByLabel('Customer phone').fill('024 123 4567');
-  await dialog.getByRole('radio', { name: 'Telecel' }).click();
+  await dialog.getByLabel('Mobile money network').selectOption('telecel');
   await dialog.getByRole('button', { name: 'Send payment prompt' }).click();
 
   await expect(dialog.getByRole('heading', { name: 'Collection requested' })).toBeVisible();
@@ -223,9 +251,8 @@ test('collect: sends the request once, shows rate, fee and credit, and polls unt
   expect((await requestsTo(request, 'GET', `/tenant/wallet/collections/${reference}`)).length).toBe(polls);
 
   await dialog.getByRole('button', { name: 'Done' }).click();
-  const section = page.getByRole('region', { name: 'Stablecoins' });
-  await section.getByRole('tab', { name: 'Collections' }).click();
-  const table = section.getByRole('table', { name: 'Stablecoin collections' });
+  await page.getByRole('tab', { name: 'Collections' }).click();
+  const table = page.getByRole('table', { name: 'Stablecoin collections' });
   await expect(table.getByRole('row')).toHaveCount(4);
   await table.getByRole('button', { name: '+233201112223' }).click();
   await expect(page.getByRole('dialog').getByText('the customer did not approve the payment')).toBeVisible();
@@ -234,7 +261,7 @@ test('collect: sends the request once, shows rate, fee and credit, and polls unt
 test('collect: an API refusal shows its message, and a retry reuses the reference', async ({ page, request }) => {
   await enableStablecoins(request);
   await page.goto('/wallet');
-  await page.getByRole('button', { name: 'Collect', exact: true }).click();
+  await choose(page, 'Receive', /^Mobile money/);
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Amount (GHS)').fill('0.5');
   await dialog.getByLabel('Customer phone').fill('+233241234567');
@@ -246,15 +273,27 @@ test('collect: an API refusal shows its message, and a retry reuses the referenc
   expect(retry.body?.reference).toBe(first.body?.reference);
 });
 
-test('collections switched off (404): no Collect action, the rest of the section works', async ({ page, request }) => {
+test('collections switched off (404): no mobile money option, the rest of the wallet works', async ({ page, request }) => {
   await request.post(`${MOCK_API_URL}/__mock/state`, { data: { stablecoins: true, collections: false } });
   const notFound = page.waitForResponse((r) => new URL(r.url()).pathname === '/tenant/wallet/collections' && r.status() === 404);
   await page.goto('/wallet');
   await notFound;
-  const section = page.getByRole('region', { name: 'Stablecoins' });
-  await expect(section.getByRole('button', { name: 'Deposit', exact: true })).toBeVisible();
-  await expect(section.getByRole('button', { name: 'Collect', exact: true })).toHaveCount(0);
-  await expect(section.getByRole('tab', { name: 'Collections' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'Stablecoin deposits' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Collections' })).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.locator('[data-sonner-toast]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Receive', exact: true }).click();
+  await expect(page.getByRole('dialog').getByRole('button', { name: /^USDT/ })).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('button', { name: /^Mobile money/ })).toHaveCount(0);
+});
+
+test('Bitcoin is one of the Receive and Send options and opens the same Lightning dialogs', async ({ page, request }) => {
+  await enableStablecoins(request);
+  await page.goto('/wallet');
+  await choose(page, 'Receive', /^Bitcoin/);
+  await expect(page.getByRole('heading', { name: 'Receive bitcoin' })).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await choose(page, 'Send', /^Bitcoin/);
+  await expect(page.getByRole('heading', { name: 'Send bitcoin' })).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Pay with' })).toBeVisible();
 });
