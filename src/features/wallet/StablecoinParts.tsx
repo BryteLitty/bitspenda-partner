@@ -16,7 +16,7 @@ import * as stablecoinApi from '@/api/stablecoin';
 import { getErrorMessage } from '@/api/client';
 import type { DepositAddress, StablecoinBalance, StablecoinCollection, StablecoinWithdrawal } from '@/types/stablecoin';
 import { formatCurrency, formatDateTime, isValidAmountInput } from '@/lib/format';
-import { compareDecimals, formatStablecoin, ghanaPhone, isPositiveDecimal, networkLabel, networksForAsset } from '@/lib/stablecoin';
+import { compareDecimals, formatStablecoin, ghanaPhone, isPositiveDecimal, networkLabel, networkOptions, networksForAsset } from '@/lib/stablecoin';
 import { cn } from '@/lib/utils';
 import type { Stablecoins } from './useStablecoins';
 
@@ -67,7 +67,7 @@ function Choice({ label, options, value, onChange }: { label: string; options: {
   );
 }
 
-function Select({ id, label, options, value, onChange }: { id: string; label: string; options: { value: string; label: string }[]; value: string; onChange: (value: string) => void }) {
+function Select({ id, label, options, value, onChange }: { id: string; label: string; options: { value: string; label: string; disabled?: boolean }[]; value: string; onChange: (value: string) => void }) {
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
@@ -78,7 +78,7 @@ function Select({ id, label, options, value, onChange }: { id: string; label: st
         className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
       >
         {options.map((option) => (
-          <option key={option.value} value={option.value}>{option.label}</option>
+          <option key={option.value} value={option.value} disabled={option.disabled}>{option.label}</option>
         ))}
       </select>
     </div>
@@ -116,7 +116,7 @@ function DepositDialog({ asset, addresses, networks, onCreated, onClose }: { ass
           <Select
             id="deposit-network"
             label="Network"
-            options={assetNetworks.map((n) => ({ value: n, label: networkLabel(n) }))}
+            options={networkOptions(asset, networks)}
             value={chain}
             onChange={(next) => { setChain(next); setError(''); }}
           />
@@ -284,7 +284,7 @@ function WithdrawDialog({ balance, networks, onClose, onSent }: { balance: Stabl
           <form onSubmit={review} className="contents">
             <DialogBody className="space-y-4">
               {error && <FormError message={error} />}
-              <Select id="withdraw-network" label="Network" options={assetNetworks.map((n) => ({ value: n, label: networkLabel(n) }))} value={chain} onChange={setChain} />
+              <Select id="withdraw-network" label="Network" options={networkOptions(asset, networks)} value={chain} onChange={setChain} />
               <div className="space-y-2">
                 <Label htmlFor="withdraw-address">Address</Label>
                 <Input id="withdraw-address" placeholder={`${asset} address on ${chain ? networkLabel(chain) : 'the network'}`} value={address} onChange={(e) => setAddress(e.target.value)} className="font-mono text-sm" autoComplete="off" spellCheck={false} required />

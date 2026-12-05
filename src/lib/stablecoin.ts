@@ -5,24 +5,31 @@ const NETWORK_LABELS: Record<string, string> = {
   trc20: 'Tron (TRC-20)',
   bep20: 'BNB Smart Chain (BEP-20)',
   base: 'Base',
-  // Other networks the provider lists. They are offered only if the API returns them, and
-  // for a withdrawal only once NETWORK_ASSETS below says which coins they carry.
   ethereum: 'Ethereum (ERC-20)',
   polygon: 'Polygon',
   solana: 'Solana',
   arbitrum: 'Arbitrum',
   optimism: 'Optimism',
-  avalanche: 'Avalanche',
+  plasma: 'Plasma',
 };
 
-// Which stablecoins each network carries. Funds sent in another asset are lost.
+// Which stablecoins each network carries: every network the provider (Bitnob) lists for
+// production, read from its docs on 2026-12-05. Funds sent in another asset are lost.
+// A network can be used only once the API returns it; the rest are shown as not available yet.
 const NETWORK_ASSETS: Record<string, string[]> = {
   trc20: ['USDT'],
   bep20: ['USDC', 'USDT'],
   base: ['USDC'],
+  ethereum: ['USDC', 'USDT'],
+  polygon: ['USDC', 'USDT'],
+  solana: ['USDC', 'USDT'],
+  arbitrum: ['USDC', 'USDT'],
+  optimism: ['USDC', 'USDT'],
+  plasma: ['USDC', 'USDT'],
 };
 
-export const STABLECOIN_NETWORKS = Object.keys(NETWORK_ASSETS);
+/** The networks the API offers today; used only until its own list has loaded. */
+export const STABLECOIN_NETWORKS = ['trc20', 'bep20', 'base'];
 
 export function networkLabel(chain: string): string {
   return NETWORK_LABELS[chain] ?? chain.toUpperCase();
@@ -31,6 +38,19 @@ export function networkLabel(chain: string): string {
 /** The networks, out of `networks`, that carry `asset`. */
 export function networksForAsset(asset: string, networks: string[] = STABLECOIN_NETWORKS): string[] {
   return networks.filter((chain) => NETWORK_ASSETS[chain]?.includes(asset));
+}
+
+/**
+ * Every network that carries `asset`, for a network picker: the ones in `enabled` (what the
+ * API offers) first and selectable, then the provider's other networks, disabled.
+ */
+export function networkOptions(asset: string, enabled: string[] = STABLECOIN_NETWORKS): { value: string; label: string; disabled: boolean }[] {
+  const on = networksForAsset(asset, enabled);
+  const off = networksForAsset(asset, Object.keys(NETWORK_ASSETS)).filter((chain) => !on.includes(chain));
+  return [
+    ...on.map((chain) => ({ value: chain, label: networkLabel(chain), disabled: false })),
+    ...off.map((chain) => ({ value: chain, label: `${networkLabel(chain)} (not available yet)`, disabled: true })),
+  ];
 }
 
 const DECIMAL = /^\d+(\.\d+)?$/;

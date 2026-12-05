@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareDecimals, formatStablecoin, ghanaPhone, isPositiveDecimal, networkLabel, networksForAsset } from './stablecoin.ts';
+import { compareDecimals, formatStablecoin, ghanaPhone, isPositiveDecimal, networkLabel, networkOptions, networksForAsset } from './stablecoin.ts';
 
 test('networksForAsset: only the networks that carry the asset', () => {
   assert.deepEqual(networksForAsset('USDT'), ['trc20', 'bep20']);
@@ -10,10 +10,25 @@ test('networksForAsset: only the networks that carry the asset', () => {
   assert.deepEqual(networksForAsset('DAI'), []);
 });
 
+test('networkOptions: every provider network for the coin, only the enabled ones selectable', () => {
+  const usdt = networkOptions('USDT', ['trc20', 'bep20', 'base']);
+  assert.deepEqual(usdt.filter((o) => !o.disabled).map((o) => o.value), ['trc20', 'bep20']);
+  assert.deepEqual(usdt.filter((o) => o.disabled).map((o) => o.value), ['ethereum', 'polygon', 'solana', 'arbitrum', 'optimism', 'plasma']);
+  assert.equal(usdt.find((o) => o.value === 'polygon')?.label, 'Polygon (not available yet)');
+  const usdc = networkOptions('USDC', ['trc20', 'bep20', 'base']);
+  assert.deepEqual(usdc.filter((o) => !o.disabled).map((o) => o.value), ['bep20', 'base']);
+  // Tron carries USDT only and Base USDC only: never offered for the other coin.
+  assert.equal(usdc.some((o) => o.value === 'trc20'), false);
+  assert.equal(usdt.some((o) => o.value === 'base'), false);
+  // A network becomes selectable as soon as the API returns it.
+  assert.equal(networkOptions('USDC', ['base', 'solana']).find((o) => o.value === 'solana')?.disabled, false);
+});
+
 test('networkLabel', () => {
   assert.equal(networkLabel('trc20'), 'Tron (TRC-20)');
   assert.equal(networkLabel('bep20'), 'BNB Smart Chain (BEP-20)');
   assert.equal(networkLabel('base'), 'Base');
+  assert.equal(networkLabel('plasma'), 'Plasma');
   assert.equal(networkLabel('newnet'), 'NEWNET');
 });
 
