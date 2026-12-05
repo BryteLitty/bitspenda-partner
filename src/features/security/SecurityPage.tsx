@@ -3,6 +3,7 @@ import { formatDate } from '@/lib/format';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
@@ -272,12 +273,11 @@ export function SecurityPage() {
             <div className="space-y-4 pt-4 border-t">
               <div className="space-y-2">
                 <Label>Confirm your password</Label>
-                <Input
-                  type="password"
+                <PasswordInput
                   value={disablePassword}
                   onChange={(e) => setDisablePassword(e.target.value)}
                   placeholder="Password"
-                  className="max-w-xs"
+                  wrapperClassName="max-w-xs"
                 />
               </div>
               <div className="flex gap-2">

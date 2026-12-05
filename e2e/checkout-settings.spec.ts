@@ -79,7 +79,7 @@ test('removing a bank account sends explicit empty values (R8)', async ({ page, 
   await page.getByRole('button', { name: 'Remove' }).first().click();
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('radio', { name: 'Password' }).click();
-  await dialog.getByLabel('Password').fill('anything');
+  await dialog.getByLabel('Password', { exact: true }).fill('anything');
   await dialog.getByRole('button', { name: /Verify/ }).click();
 
   await expect.poll(() => lastSettingsUpdate(request)).toBeTruthy();

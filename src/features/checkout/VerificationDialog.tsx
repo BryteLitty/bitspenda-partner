@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AlertTriangle, Fingerprint, KeyRound, Loader2, Smartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Label } from '@/components/ui/label';
 import { ModalShell, ModalTitle } from '@/components/ui/modal';
 import * as authApi from '@/api/auth';
@@ -115,7 +116,7 @@ function VerificationDialogBody({ onClose, onVerified, title, description, mfaSt
         {method === 'password' && (
           <div className="space-y-2">
             <Label htmlFor="verify-password">Password</Label>
-            <Input id="verify-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
+            <PasswordInput id="verify-password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
           </div>
         )}
         {method === 'totp' && (
