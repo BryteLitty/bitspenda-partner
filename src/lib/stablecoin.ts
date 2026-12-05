@@ -15,7 +15,7 @@ const NETWORK_LABELS: Record<string, string> = {
 
 // Which stablecoins each network carries: every network the provider (Bitnob) lists for
 // production, read from its docs on 2026-12-05. Funds sent in another asset are lost.
-// A network can be used only once the API returns it; the rest are shown as not available yet.
+// All of them can be picked; the API refuses, with a message, a network it does not support yet.
 const NETWORK_ASSETS: Record<string, string[]> = {
   trc20: ['USDT'],
   bep20: ['USDC', 'USDT'],
@@ -42,15 +42,12 @@ export function networksForAsset(asset: string, networks: string[] = STABLECOIN_
 
 /**
  * Every network that carries `asset`, for a network picker: the ones in `enabled` (what the
- * API offers) first and selectable, then the provider's other networks, disabled.
+ * API offers) first, then the provider's other networks.
  */
-export function networkOptions(asset: string, enabled: string[] = STABLECOIN_NETWORKS): { value: string; label: string; disabled: boolean }[] {
+export function networkOptions(asset: string, enabled: string[] = STABLECOIN_NETWORKS): { value: string; label: string }[] {
   const on = networksForAsset(asset, enabled);
-  const off = networksForAsset(asset, Object.keys(NETWORK_ASSETS)).filter((chain) => !on.includes(chain));
-  return [
-    ...on.map((chain) => ({ value: chain, label: networkLabel(chain), disabled: false })),
-    ...off.map((chain) => ({ value: chain, label: `${networkLabel(chain)} (not available yet)`, disabled: true })),
-  ];
+  const rest = networksForAsset(asset, Object.keys(NETWORK_ASSETS)).filter((chain) => !on.includes(chain));
+  return [...on, ...rest].map((chain) => ({ value: chain, label: networkLabel(chain) }));
 }
 
 const DECIMAL = /^\d+(\.\d+)?$/;

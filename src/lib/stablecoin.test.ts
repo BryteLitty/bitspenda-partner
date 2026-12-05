@@ -10,18 +10,15 @@ test('networksForAsset: only the networks that carry the asset', () => {
   assert.deepEqual(networksForAsset('DAI'), []);
 });
 
-test('networkOptions: every provider network for the coin, only the enabled ones selectable', () => {
-  const usdt = networkOptions('USDT', ['trc20', 'bep20', 'base']);
-  assert.deepEqual(usdt.filter((o) => !o.disabled).map((o) => o.value), ['trc20', 'bep20']);
-  assert.deepEqual(usdt.filter((o) => o.disabled).map((o) => o.value), ['ethereum', 'polygon', 'solana', 'arbitrum', 'optimism', 'plasma']);
-  assert.equal(usdt.find((o) => o.value === 'polygon')?.label, 'Polygon (not available yet)');
-  const usdc = networkOptions('USDC', ['trc20', 'bep20', 'base']);
-  assert.deepEqual(usdc.filter((o) => !o.disabled).map((o) => o.value), ['bep20', 'base']);
+test('networkOptions: every provider network for the coin, those of the API first', () => {
+  const values = (asset: string, enabled?: string[]) => networkOptions(asset, enabled).map((o) => o.value);
+  assert.deepEqual(values('USDT', ['trc20', 'bep20', 'base']), ['trc20', 'bep20', 'ethereum', 'polygon', 'solana', 'arbitrum', 'optimism', 'plasma']);
+  assert.deepEqual(values('USDC', ['trc20', 'bep20', 'base']), ['bep20', 'base', 'ethereum', 'polygon', 'solana', 'arbitrum', 'optimism', 'plasma']);
   // Tron carries USDT only and Base USDC only: never offered for the other coin.
-  assert.equal(usdc.some((o) => o.value === 'trc20'), false);
-  assert.equal(usdt.some((o) => o.value === 'base'), false);
-  // A network becomes selectable as soon as the API returns it.
-  assert.equal(networkOptions('USDC', ['base', 'solana']).find((o) => o.value === 'solana')?.disabled, false);
+  assert.equal(values('USDC').includes('trc20'), false);
+  assert.equal(values('USDT').includes('base'), false);
+  assert.equal(networkOptions('USDT').find((o) => o.value === 'polygon')?.label, 'Polygon');
+  assert.deepEqual(values('DAI'), []);
 });
 
 test('networkLabel', () => {

@@ -92,14 +92,7 @@ test('deposit: shows the address with the assets it accepts, and issues one for 
   await choose(page, 'Receive', /^USDT/);
   const dialog = page.getByRole('dialog');
   // The network is a dropdown, limited to the networks that carry the coin.
-  await expect(dialog.getByLabel('Network').getByRole('option')).toHaveText([
-    'Tron (TRC-20)', 'BNB Smart Chain (BEP-20)',
-    'Ethereum (ERC-20) (not available yet)', 'Polygon (not available yet)', 'Solana (not available yet)',
-    'Arbitrum (not available yet)', 'Optimism (not available yet)', 'Plasma (not available yet)',
-  ]);
-  // Only the networks the API offers can be picked.
-  await expect(dialog.getByLabel('Network').getByRole('option', { name: /Polygon/ })).toBeDisabled();
-  await expect(dialog.getByLabel('Network').getByRole('option', { name: /Tron/ })).toBeEnabled();
+  await expect(dialog.getByLabel('Network').getByRole('option')).toHaveText(['Tron (TRC-20)', 'BNB Smart Chain (BEP-20)', 'Ethereum (ERC-20)', 'Polygon', 'Solana', 'Arbitrum', 'Optimism', 'Plasma']);
   await expect(dialog.getByTestId('deposit-address')).toHaveText('TMockTronAddress0000000000000000001');
   await expect(dialog.getByText('Accepts: USDT')).toBeVisible();
   await expect(dialog.getByRole('img', { name: 'Deposit address QR code' })).toBeVisible();
@@ -111,6 +104,12 @@ test('deposit: shows the address with the assets it accepts, and issues one for 
   await expect(dialog.getByTestId('deposit-address')).toHaveText('0xMockbep20Address000000000000000000000001');
   await expect(dialog.getByText('Accepts: USDC, USDT')).toBeVisible();
   expect((await requestsTo(request, 'POST', '/tenant/wallet/deposit-addresses')).map((r) => r.body)).toEqual([{ chain: 'bep20' }]);
+
+  // A network the API does not support yet can be picked; its refusal is shown, no address appears.
+  await dialog.getByLabel('Network').selectOption('polygon');
+  await dialog.getByRole('button', { name: 'Get deposit address' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('chain must be one of: trc20, bep20, base');
+  await expect(dialog.getByTestId('deposit-address')).toHaveCount(0);
 });
 
 test('withdraw: network limited to the asset, confirm step, then fee, total and status', async ({ page, request }) => {
@@ -125,11 +124,7 @@ test('withdraw: network limited to the asset, confirm step, then fee, total and 
 
   const dialog = await fillWithdrawal(page, '10.5');
   await dialog.getByRole('button', { name: 'Back' }).click();
-  await expect(dialog.getByLabel('Network').getByRole('option')).toHaveText([
-    'Tron (TRC-20)', 'BNB Smart Chain (BEP-20)',
-    'Ethereum (ERC-20) (not available yet)', 'Polygon (not available yet)', 'Solana (not available yet)',
-    'Arbitrum (not available yet)', 'Optimism (not available yet)', 'Plasma (not available yet)',
-  ]);
+  await expect(dialog.getByLabel('Network').getByRole('option')).toHaveText(['Tron (TRC-20)', 'BNB Smart Chain (BEP-20)', 'Ethereum (ERC-20)', 'Polygon', 'Solana', 'Arbitrum', 'Optimism', 'Plasma']);
   await dialog.getByRole('button', { name: 'Review' }).click();
   // Nothing is sent until the confirm step.
   await expect(dialog.getByRole('heading', { name: 'Confirm withdrawal' })).toBeVisible();
