@@ -8,6 +8,8 @@
 //   GET  /__mock/requests        -> requests received since the last reset (method, path, body)
 //   POST /__mock/reset           -> clear the request log and restore the fixture state
 //   POST /__mock/state           -> merge JSON into the mutable state (e.g. {"country":"KE","scenario":"empty"})
+//                                   {"stablecoins":true} enables the stablecoin balance endpoints (403 otherwise);
+//                                   {"collections":false} switches collections off (404 on their routes)
 import http from 'node:http';
 import { buildFixtures, MOCK_API_PORT } from './fixtures.mjs';
 
@@ -120,6 +122,41 @@ function route(method, path, url, body, authorization) {
   if (method === 'POST' && path === '/tenant/payouts/quotes') return [200, f.makeQuote(body)];
   const init = path.match(/^\/tenant\/payouts\/([^/]+)\/initialize$/);
   if (method === 'POST' && init) return [200, f.makeInitializedPayout(init[1], body)];
+
+  // Stablecoin balance: off (403) unless the test turns it on, as on the real API.
+  const stablecoinPath = /^\/tenant\/wallet\/(stablecoin-balances|deposit-addresses|deposits|stablecoin-withdrawals)(\/|$)/.test(path);
+  const payFromBalance = path.match(/^\/tenant\/payouts\/([^/]+)\/pay-from-balance$/);
+  if ((stablecoinPath || payFromBalance) && !state.stablecoins) {
+    return [403, { error: { code: 'FORBIDDEN', message: 'stablecoin wallets are not enabled' } }];
+  }
+  if (method === 'GET' && path === '/tenant/wallet/stablecoin-balances') return [200, { balances: f.stablecoinBalances }];
+  if (method === 'GET' && path === '/tenant/wallet/deposit-addresses') return [200, { addresses: f.depositAddresses, networks: ['trc20', 'bep20', 'base'] }];
+  if (method === 'POST' && path === '/tenant/wallet/deposit-addresses') {
+    const address = f.makeDepositAddress(body?.chain);
+    return address ? [200, address] : [400, { error: { code: 'VALIDATION_ERROR', message: 'chain must be one of: trc20, bep20, base' } }];
+  }
+  if (method === 'GET' && path === '/tenant/wallet/deposits') return [200, { deposits: f.stablecoinDeposits }];
+  if (method === 'GET' && path === '/tenant/wallet/stablecoin-withdrawals') return [200, { withdrawals: f.stablecoinWithdrawals }];
+  if (method === 'POST' && path === '/tenant/wallet/stablecoin-withdrawals') return f.makeWithdrawal(body);
+  const withdrawal = path.match(/^\/tenant\/wallet\/stablecoin-withdrawals\/([^/]+)$/);
+  if (method === 'GET' && withdrawal) {
+    const w = f.stablecoinWithdrawals.find((x) => x.reference === decodeURIComponent(withdrawal[1]));
+    return w ? [200, w] : [404, { error: { code: 'NOT_FOUND', message: 'withdrawal not found' } }];
+  }
+  if (method === 'POST' && payFromBalance) return [200, f.makeBalancePayout(payFromBalance[1], body)];
+
+  // Collections into the balance: 403 with stablecoins off, 404 when collections are switched off.
+  const collection = path.match(/^\/tenant\/wallet\/collections(?:\/([^/]+))?$/);
+  if (collection) {
+    if (!state.stablecoins) return [403, { error: { code: 'FORBIDDEN', message: 'stablecoin wallets are not enabled' } }];
+    if (state.collections === false) return [404, { error: { code: 'NOT_FOUND', message: 'not found' } }];
+    if (method === 'POST' && !collection[1]) return f.makeCollection(body);
+    if (method === 'GET' && !collection[1]) return [200, { collections: f.collections }];
+    if (method === 'GET') {
+      const c = f.readCollection(decodeURIComponent(collection[1]));
+      return c ? [200, c] : [404, { error: { code: 'NOT_FOUND', message: 'collection not found' } }];
+    }
+  }
 
   const read = path.match(/^\/tenant\/notifications\/([^/]+)\/read$/);
   if (method === 'POST' && read) {

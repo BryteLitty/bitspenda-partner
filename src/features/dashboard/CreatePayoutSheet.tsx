@@ -31,10 +31,13 @@ import {
 } from 'lucide-react';
 import * as payoutsApi from '@/api/payouts';
 import * as banksApi from '@/api/banks';
+import * as stablecoinApi from '@/api/stablecoin';
 import { getErrorMessage } from '@/api/client';
 import type { Payout, Bank } from '@/types/payout';
+import type { StablecoinBalance } from '@/types/stablecoin';
 import { cn } from '@/lib/utils';
 import { formatUsd, formatCurrency, formatSats, formatNumber, isValidAmountInput } from '@/lib/format';
+import { formatStablecoin, isPositiveDecimal } from '@/lib/stablecoin';
 
 import {
   SUPPORTED_COUNTRIES,
@@ -87,6 +90,10 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
   const [bankCode, setBankCode] = useState('');
   const [network, setNetwork] = useState('');
 
+  // Paying from a stablecoin balance: 'USDT' or 'USDC'; empty pays over Lightning.
+  const [fundingAsset, setFundingAsset] = useState('');
+  const [stableBalances, setStableBalances] = useState<StablecoinBalance[]>([]);
+
   // Bank state (Nigeria only)
   const [banks, setBanks] = useState<Bank[]>([]);
   const [banksLoading, setBanksLoading] = useState(false);
@@ -118,6 +125,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
     setAccountName('');
     setBankCode('');
     setNetwork(SUPPORTED_COUNTRIES[0].network || '');
+    setFundingAsset('');
     setQuote(null);
     setResult(null);
     setTimeLeft(null);
@@ -137,6 +145,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
         setAccountName(draft.accountName);
         setBankCode(draft.bankCode);
         setNetwork(draft.network);
+        setFundingAsset(draft.fundingAsset ?? '');
         setQuote(draft.quote);
         setError('');
 
@@ -165,7 +174,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
       return;
     }
 
-    const draftKey = `${step}-${selectedCountry.code}-${amount}-${accountNumber}-${result?.id || ''}-${result?.status || ''}`;
+    const draftKey = `${step}-${selectedCountry.code}-${amount}-${accountNumber}-${fundingAsset}-${result?.id || ''}-${result?.status || ''}`;
     saveDraftIfChanged({
       step,
       countryCode: selectedCountry.code,
@@ -174,10 +183,25 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
       accountName,
       bankCode,
       network,
+      fundingAsset,
       quote,
       result,
     }, draftKey);
-  }, [step, selectedCountry.code, amount, accountNumber, accountName, bankCode, network, quote, result, clearDraft, saveDraftIfChanged]);
+  }, [step, selectedCountry.code, amount, accountNumber, accountName, bankCode, network, fundingAsset, quote, result, clearDraft, saveDraftIfChanged]);
+
+  // The stablecoin wallets a payout can be paid from. Any failure (stablecoins not enabled answers
+  // 403) just leaves Lightning as the only way to pay.
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    stablecoinApi.getStablecoinBalances().then(
+      (balances) => active && setStableBalances(balances),
+      () => active && setStableBalances([]),
+    );
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   // Load banks when Nigeria is selected
   useEffect(() => {
@@ -334,15 +358,27 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
     setError('');
 
     try {
-      const quoteResult = await payoutsApi.createQuote({
-        from_asset: 'BTC',
-        to_currency: selectedCountry.currency,
-        country: selectedCountry.code,
-        source: 'onchain',
-        chain: 'lightning',
-        settlement_amount: amount,
-        settlement_currency: selectedCountry.currency,
-      });
+      const quoteResult = await payoutsApi.createQuote(
+        fundingAsset
+          ? {
+              from_asset: fundingAsset,
+              to_currency: selectedCountry.currency,
+              country: selectedCountry.code,
+              source: 'offchain',
+              settlement_amount: amount,
+              settlement_currency: selectedCountry.currency,
+              funding: 'balance',
+            }
+          : {
+              from_asset: 'BTC',
+              to_currency: selectedCountry.currency,
+              country: selectedCountry.code,
+              source: 'onchain',
+              chain: 'lightning',
+              settlement_amount: amount,
+              settlement_currency: selectedCountry.currency,
+            },
+      );
       setTimeLeft(null);
       setQuote(quoteResult);
       setStep('confirm');
@@ -363,7 +399,8 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
     setError('');
 
     try {
-      const payoutResult = await payoutsApi.initializePayout(quote.quote_id, {
+      const pay = fundingAsset ? payoutsApi.payFromBalance : payoutsApi.initializePayout;
+      const payoutResult = await pay(quote.quote_id, {
         beneficiary: {
           type: selectedCountry.paymentType,
           account_number: accountNumber,
@@ -443,6 +480,9 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
               setBankCode={setBankCode}
               network={network}
               setNetwork={setNetwork}
+              fundingAsset={fundingAsset}
+              setFundingAsset={setFundingAsset}
+              stableBalances={stableBalances}
               banksLoading={banksLoading}
               banksError={banksError}
               retryBanks={() => setBanksNonce((n) => n + 1)}
@@ -466,6 +506,8 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
               accountName={accountName}
               selectedBank={selectedBank}
               network={network}
+              fundingAsset={fundingAsset}
+              fundingAvailable={stableBalances.find((b) => b.asset === fundingAsset)?.available}
               loading={loading}
               timeLeft={timeLeft}
               handleBack={handleBack}
@@ -480,6 +522,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
               selectedCountry={selectedCountry}
               accountNumber={accountNumber}
               selectedBank={selectedBank}
+              fromBalance={!!fundingAsset}
               invoiceTimeLeft={invoiceTimeLeft}
               isPolling={isPolling}
               handleCancelPayment={handleCancelPayment}
@@ -509,6 +552,9 @@ interface FormStepProps {
   setBankCode: (code: string) => void;
   network: string;
   setNetwork: (network: string) => void;
+  fundingAsset: string;
+  setFundingAsset: (asset: string) => void;
+  stableBalances: StablecoinBalance[];
   banksLoading: boolean;
   banksError: boolean;
   retryBanks: () => void;
@@ -537,6 +583,9 @@ function FormStep({
   setBankCode,
   network,
   setNetwork,
+  fundingAsset,
+  setFundingAsset,
+  stableBalances,
   banksLoading,
   banksError,
   retryBanks,
@@ -551,6 +600,41 @@ function FormStep({
 }: FormStepProps) {
   return (
     <div className="space-y-4">
+      {/* Pay from: which wallet funds the payout. Shown once the tenant has stablecoin wallets. */}
+      {stableBalances.length > 0 && (
+        <div className="space-y-2">
+          <span className="text-sm font-medium" id="payout-funding-label">Pay from</span>
+          <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-labelledby="payout-funding-label">
+            {[
+              { asset: '', title: 'Bitcoin', detail: 'Pay a Lightning invoice', disabled: false },
+              ...stableBalances.map((b) => ({ asset: b.asset, title: `${b.asset} wallet`, detail: `Available: ${formatStablecoin(b.available, b.asset)}`, disabled: !isPositiveDecimal(b.available) })),
+            ].map((option) => (
+              <button
+                key={option.asset}
+                type="button"
+                role="radio"
+                aria-checked={fundingAsset === option.asset}
+                disabled={option.disabled}
+                onClick={() => setFundingAsset(option.asset)}
+                className={cn(
+                  'flex items-center gap-2 p-3 border rounded-lg text-left transition-colors hover:border-primary/50 disabled:pointer-events-none disabled:opacity-50',
+                  fundingAsset === option.asset ? 'border-primary bg-brand-subtle' : 'border-input'
+                )}
+              >
+                <div className={cn(
+                  'w-4 h-4 rounded-full border-2 flex items-center justify-center',
+                  fundingAsset === option.asset ? 'border-primary' : 'border-muted-foreground'
+                )}>
+                  {fundingAsset === option.asset && <div className="w-2 h-2 rounded-full bg-primary" />}
+                </div>
+                <span className="font-medium text-sm">{option.title}</span>
+                <span className="num ml-auto text-xs text-muted-foreground">{option.detail}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Country Dropdown */}
       <div className="space-y-2">
         <Label htmlFor="payout-destination">Destination</Label>
@@ -792,6 +876,8 @@ interface ConfirmStepProps {
   accountName: string;
   selectedBank: Bank | undefined;
   network: string;
+  fundingAsset: string;
+  fundingAvailable: string | undefined;
   loading: boolean;
   timeLeft: number | null;
   handleBack: () => void;
@@ -805,6 +891,8 @@ function ConfirmStep({
   accountName,
   selectedBank,
   network,
+  fundingAsset,
+  fundingAvailable,
   loading,
   timeLeft,
   handleBack,
@@ -825,6 +913,8 @@ function ConfirmStep({
         <Row label="Amount" value={formatUsd(quote.usd_amount ?? quote.amount)} />
         <Row label="Fee" value={formatUsd(quote.fees)} />
         {quote.total_amount && <Row label="Total" value={formatUsd(quote.total_amount)} bold />}
+        {fundingAsset && <Row label="Paid from" value={`${fundingAsset} wallet`} />}
+        {fundingAsset && fundingAvailable && <Row label="Available" value={formatStablecoin(fundingAvailable, fundingAsset)} />}
         {quote.exchange_rate?.rate && (
           <Row label="Exchange Rate" value={`1 USD = ${formatNumber(quote.exchange_rate.rate, 2)} ${selectedCountry.currency}`} />
         )}
@@ -854,6 +944,8 @@ function ConfirmStep({
             </>
           ) : timeLeft === 0 ? (
             'Quote Expired'
+          ) : fundingAsset ? (
+            'Pay from balance'
           ) : (
             'Generate Invoice'
           )}
@@ -868,6 +960,8 @@ interface ReceiptStepProps {
   selectedCountry: Country;
   accountNumber: string;
   selectedBank: Bank | undefined;
+  /** Paid from a stablecoin balance: there is no Lightning invoice to show or wait for. */
+  fromBalance: boolean;
   invoiceTimeLeft: number | null;
   isPolling: boolean;
   handleCancelPayment: () => void;
@@ -880,6 +974,7 @@ function ReceiptStep({
   selectedCountry,
   accountNumber,
   selectedBank,
+  fromBalance,
   invoiceTimeLeft,
   isPolling,
   handleCancelPayment,
@@ -887,16 +982,17 @@ function ReceiptStep({
   handleDone,
 }: ReceiptStepProps) {
   const showTryAgain = ['failed', 'expired', 'cancelled'].includes(result.status) ||
-    (!result.customer_invoice && !['completed', 'processing', 'awaiting_payment'].includes(result.status));
+    (!fromBalance && !result.customer_invoice && !['completed', 'processing', 'awaiting_payment'].includes(result.status));
+  const hasStatusDisplay = ['completed', 'failed', 'processing', 'expired'].includes(result.status);
 
   return (
     <div className="space-y-4">
-      <StatusStepper status={result.status} hasInvoice={!!result.customer_invoice} />
+      {!fromBalance && <StatusStepper status={result.status} hasInvoice={!!result.customer_invoice} />}
 
-      {/* Status displays */}
-      {['completed', 'failed', 'processing', 'expired'].includes(result.status) && (
+      {/* Status displays. A payout paid from a balance is in progress until it completes or fails. */}
+      {(hasStatusDisplay || fromBalance) && (
         <PayoutStatusDisplay
-          status={result.status}
+          status={hasStatusDisplay ? result.status : 'processing'}
           result={result}
           currencySymbol={selectedCountry.currencySymbol}
           accountNumber={accountNumber}
@@ -984,7 +1080,7 @@ function ReceiptStep({
       )}
 
       {/* No invoice generated */}
-      {!result.customer_invoice && !['completed', 'failed', 'processing', 'expired'].includes(result.status) && (
+      {!fromBalance && !result.customer_invoice && !hasStatusDisplay && (
         <NoInvoiceDisplay />
       )}
 
