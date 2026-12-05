@@ -26,6 +26,7 @@ import { cn } from '@/lib/utils';
 import { csvFilename, toCsv } from '@/lib/csv';
 import { DEPOSIT_COLUMNS, PAYMENT_COLUMNS } from '@/lib/transaction-csv';
 import { downloadText } from '@/lib/download';
+import { StablecoinSection } from './StablecoinSection';
 
 const PAGE_SIZE = 10;
 
@@ -510,6 +511,8 @@ export function WalletPage() {
           </TabsContent>
         </Tabs>
       </Card>
+
+      <StablecoinSection />
 
       {dialog === 'receive' && <ReceiveDialog onClose={() => setDialog(null)} onCreated={() => { invoices.reload(); summary.reload(); }} />}
       {dialog === 'send' && balance && (

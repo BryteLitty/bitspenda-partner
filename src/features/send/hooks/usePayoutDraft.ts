@@ -13,6 +13,8 @@ export interface PayoutDraft {
   accountName: string;
   bankCode: string;
   network: string;
+  /** 'USDT' or 'USDC' when the payout is paid from that balance; empty for Lightning. */
+  fundingAsset?: string;
   quote: Payout | null;
   result: Payout | null;
 }

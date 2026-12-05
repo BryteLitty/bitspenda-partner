@@ -180,12 +180,57 @@ export function buildFixtures(state) {
       KE: [],
       UG: [],
     },
+    // Stablecoin balance (USDT / USDC). Served only when state.stablecoins is on; otherwise 403.
+    stablecoinBalances: [
+      { asset: 'USDT', available: '120.500000', reserved: '4.000000', decimals: 6 },
+      { asset: 'USDC', available: '0.000000', reserved: '0.000000', decimals: 6 },
+    ],
+    depositAddresses: [{ chain: 'trc20', address: 'TMockTronAddress0000000000000000001', assets: ['USDT'], created_at: iso(now - 3 * DAY) }],
+    stablecoinDeposits: [
+      { id: 'dep_2', chain: 'trc20', address: 'TMockTronAddress0000000000000000001', asset: 'USDT', amount: '100.000000', fee: '0.500000', credited: '99.500000', tx_hash: 'mocktx00000000000000000000000000000000000000000000000000000002', credited_at: iso(now - DAY) },
+      { id: 'dep_1', chain: 'trc20', address: 'TMockTronAddress0000000000000000001', asset: 'USDT', amount: '25.000000', fee: '0.000000', credited: '25.000000', tx_hash: 'mocktx00000000000000000000000000000000000000000000000000000001', credited_at: iso(now - 2 * DAY) },
+    ],
+    stablecoinWithdrawals: [
+      { reference: 'wd-seed-1', asset: 'USDT', chain: 'trc20', address: 'TMockRecipient00000000000000000001', amount: '10.000000', fee: '1.000000', total: '11.000000', status: 'succeeded', tx_hash: 'mocktx00000000000000000000000000000000000000000000000000000003', created_at: iso(now - DAY), completed_at: iso(now - DAY + 60_000) },
+    ],
+    makeDepositAddress(chain) {
+      const assets = { trc20: ['USDT'], bep20: ['USDC', 'USDT'], base: ['USDC'] }[chain];
+      if (!assets) return null;
+      let address = this.depositAddresses.find((a) => a.chain === chain);
+      if (!address) {
+        address = { chain, address: `0xMock${chain}Address000000000000000000000001`, assets, created_at: iso(Date.now()) };
+        this.depositAddresses.push(address);
+      }
+      return address;
+    },
+    // Same reference + same details returns the same withdrawal; other details answer 409.
+    makeWithdrawal(body) {
+      const existing = this.stablecoinWithdrawals.find((w) => w.reference === body?.reference);
+      if (existing) {
+        const same = existing.asset === body.asset && existing.chain === body.chain && existing.address === body.address && Number(existing.amount) === Number(body.amount);
+        return same ? [200, existing] : [409, { error: { code: 'CONFLICT', message: 'the reference was used for another withdrawal' } }];
+      }
+      if (Number(body?.amount) + 1 > 120.5) return [400, { error: { code: 'VALIDATION_ERROR', message: 'the balance does not cover the amount and the fee' } }];
+      const amount = Number(body.amount);
+      const withdrawal = {
+        reference: body.reference, asset: body.asset, chain: body.chain, address: body.address,
+        amount: amount.toFixed(6), fee: '1.000000', total: (amount + 1).toFixed(6), status: 'processing', created_at: iso(Date.now()),
+      };
+      this.stablecoinWithdrawals.unshift(withdrawal);
+      return [200, withdrawal];
+    },
+    makeBalancePayout(quoteId, body) {
+      return {
+        ...this.makeQuote({ settlement_amount: '100', country: body?.beneficiary?.country, funding: 'balance', from_asset: 'USDT' }),
+        id: 'po_new', quote_id: quoteId, status: 'processing', beneficiary: body?.beneficiary,
+      };
+    },
     makeQuote(body) {
       const amount = Number(body?.settlement_amount || 0);
       const rate = rates[body?.country] || 12.4;
       const usd = amount / rate;
       return {
-        id: 'po_new', quote_id: 'qt_new', status: 'quote', from_asset: 'BTC', to_currency: body?.to_currency || 'GHS',
+        id: 'po_new', quote_id: 'qt_new', status: 'quote', from_asset: body?.funding === 'balance' ? body.from_asset : 'BTC', to_currency: body?.to_currency || 'GHS',
         amount: usd.toFixed(2), usd_amount: usd.toFixed(2), settlement_amount: amount.toFixed(2), fees: (usd * 0.01).toFixed(2),
         total_amount: (usd * 1.01).toFixed(2), country: body?.country || 'GH', exchange_rate: { rate: String(rate) },
         expires_at: iso(Date.now() + 5 * 60_000), created_at: iso(Date.now()),

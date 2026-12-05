@@ -9,6 +9,7 @@ const TONES: Record<string, Tone> = {
   credited: 'positive',
   paid: 'positive',
   settled: 'positive',
+  succeeded: 'positive',
   approved: 'positive',
   active: 'positive',
   verified: 'positive',

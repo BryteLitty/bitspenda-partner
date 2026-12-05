@@ -96,6 +96,8 @@ export interface CreateQuoteRequest {
   chain?: string;
   settlement_amount: string;
   settlement_currency: string;
+  /** "balance" for a USDT or USDC quote paid from the tenant's stablecoin balance. */
+  funding?: 'balance';
 }
 
 export interface InitializePayoutRequest {

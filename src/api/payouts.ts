@@ -75,3 +75,12 @@ export async function initializePayout(quoteId: string, data: InitializePayoutRe
   const response = await apiClient.post(`/tenant/payouts/${quoteId}/initialize`, data);
   return response.data;
 }
+
+/**
+ * Pay a quote created with funding "balance" from the stablecoin balance (JWT auth).
+ * Takes the same body as initialize and answers in the same payout shape.
+ */
+export async function payFromBalance(quoteId: string, data: InitializePayoutRequest): Promise<Payout> {
+  const response = await apiClient.post(`/tenant/payouts/${quoteId}/pay-from-balance`, data);
+  return response.data;
+}
