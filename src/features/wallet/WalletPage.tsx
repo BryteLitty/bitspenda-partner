@@ -1,10 +1,7 @@
 import { useState } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
-import { RefreshCw, AlertTriangle, ArrowDownLeft, ArrowUpRight, Zap, QrCode, CheckCircle2, Clock, Snowflake, Inbox, Download, Smartphone, ChevronRight } from 'lucide-react';
+import { RefreshCw, ArrowDownLeft, ArrowUpRight, Snowflake, Inbox, Download, Smartphone, Landmark } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { StatCard } from '@/components/ui/stat-card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBadge } from '@/components/ui/status-badge';
@@ -15,13 +12,12 @@ import { PageHeader } from '@/components/shared/PageHeader';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { Pagination } from '@/components/shared/Pagination';
-import { CopyButton } from '@/components/shared/CopyButton';
 import { DetailRow, HashRow, PaymentDetailDialog } from '@/features/transactions/TransactionDialogs';
 import { useAsync } from '@/hooks/useAsync';
 import { CoinIcon, type CoinKind } from '@/components/brand/CoinIcon';
 import * as walletApi from '@/api/wallet';
-import { getErrorMessage } from '@/api/client';
 import type { Invoice, Payment } from '@/types/wallet';
+import { InvoiceQr, ReceiveDialog, SendDialog, OptionDialog, type WalletOption } from './WalletDialogs';
 import { formatSats, formatUsd, formatDateTime, satsToUsd, formatNumber, formatPercent, toNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { csvFilename, toCsv } from '@/lib/csv';
@@ -30,255 +26,10 @@ import { downloadText } from '@/lib/download';
 import { StablecoinDialogs, StablecoinTabPanels, StablecoinTabTriggers } from './StablecoinParts';
 import { useStablecoins } from './useStablecoins';
 import { formatStablecoin, isPositiveDecimal } from '@/lib/stablecoin';
+import { CreatePayoutSheet } from '@/features/dashboard/CreatePayoutSheet';
 
 const PAGE_SIZE = 10;
 
-function newReference(): string {
-  const random = crypto.getRandomValues(new Uint32Array(2));
-  return `pay-${Date.now().toString(36)}-${random[0].toString(36)}${random[1].toString(36)}`;
-}
-
-function FormError({ message }: { message: string }) {
-  return (
-    <div role="alert" className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
-      <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />
-      {message}
-    </div>
-  );
-}
-
-function InvoiceQr({ invoice }: { invoice: Invoice }) {
-  return (
-    <div className="space-y-3">
-      <div className="flex justify-center">
-        <div className="rounded-lg border bg-white p-3" role="img" aria-label="Lightning invoice QR code">
-          <QRCodeSVG value={invoice.payment_request} size={188} />
-        </div>
-      </div>
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium">Lightning invoice</span>
-          <CopyButton value={invoice.payment_request} label="Invoice" showText />
-        </div>
-        <p className="max-h-20 overflow-y-auto break-all rounded-lg border bg-muted p-3 font-mono text-xs">{invoice.payment_request}</p>
-      </div>
-    </div>
-  );
-}
-
-function ReceiveDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
-  const [amount, setAmount] = useState('');
-  const [description, setDescription] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [created, setCreated] = useState<Invoice | null>(null);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const sats = Number(amount);
-    if (!Number.isInteger(sats) || sats < 1) {
-      setError('Enter a whole number of sats, 1 or more.');
-      return;
-    }
-    setLoading(true);
-    setError('');
-    try {
-      const invoice = await walletApi.createInvoice({ amount: sats, description: description.trim() });
-      setCreated(invoice);
-      onCreated();
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && !loading && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{created ? 'Invoice created' : 'Receive bitcoin'}</DialogTitle>
-          <DialogDescription>{created ? `${formatSats(created.amount_sats)} · ${created.description}` : 'Create a Lightning invoice to receive a payment.'}</DialogDescription>
-        </DialogHeader>
-        {created ? (
-          <>
-            <DialogBody><InvoiceQr invoice={created} /></DialogBody>
-            <DialogFooter><DialogClose asChild><Button>Done</Button></DialogClose></DialogFooter>
-          </>
-        ) : (
-          <form onSubmit={handleSubmit} className="contents">
-            <DialogBody className="space-y-4">
-              {error && <FormError message={error} />}
-              <div className="space-y-2">
-                <Label htmlFor="receive-amount">Amount (sats)</Label>
-                <Input id="receive-amount" inputMode="numeric" placeholder="1,000" value={amount} onChange={(e) => /^\d{0,9}$/.test(e.target.value) && setAmount(e.target.value)} required />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="receive-description">Description</Label>
-                <Input id="receive-description" placeholder="What is this payment for?" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={140} required />
-              </div>
-            </DialogBody>
-            <DialogFooter>
-              <DialogClose asChild><Button variant="outline" disabled={loading}>Cancel</Button></DialogClose>
-              <Button type="submit" disabled={loading}>{loading ? 'Creating…' : 'Create invoice'}</Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function SendDialog({ availableSats, onClose, onSent }: { availableSats: number; onClose: () => void; onSent: () => void }) {
-  const [mode, setMode] = useState<'invoice' | 'address'>('invoice');
-  const [invoice, setInvoice] = useState('');
-  const [address, setAddress] = useState('');
-  const [amount, setAmount] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [result, setResult] = useState<Payment | null>(null);
-  // One reference per payment attempt, reused on retry, so the backend can spot a
-  // duplicate if a timed-out request actually went through.
-  const [reference] = useState(newReference);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (mode === 'address') {
-      const sats = Number(amount);
-      if (!Number.isInteger(sats) || sats < 1) return setError('Enter a whole number of sats, 1 or more.');
-      if (sats > availableSats) return setError(`That's more than your available balance of ${formatSats(availableSats)}.`);
-    }
-    setLoading(true);
-    setError('');
-    try {
-      const payment =
-        mode === 'invoice'
-          ? await walletApi.payInvoice({ request: invoice.trim(), reference })
-          : await walletApi.payLightningAddress({ destination: address.trim(), amount_sats: Number(amount), reference });
-      if (payment?.status === 'failed') {
-        setError(payment.error_message || 'The payment failed. No funds were sent.');
-      } else {
-        setResult(payment);
-        onSent();
-      }
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const outcome = result
-    ? result.status === 'paid'
-      ? { icon: <CheckCircle2 className="h-7 w-7 text-positive" />, title: 'Payment sent', body: result.amount_sats ? `${formatSats(result.amount_sats)} paid.` : 'The payment completed.' }
-      : { icon: <Clock className="h-7 w-7 text-info" />, title: 'Payment in progress', body: 'The payment is on its way. Its status will update in your payments list.' }
-    : null;
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && !loading && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Send bitcoin</DialogTitle>
-          <DialogDescription>Available: {formatSats(availableSats)}</DialogDescription>
-        </DialogHeader>
-        {outcome ? (
-          <>
-            <DialogBody>
-              <div role="status" className="flex flex-col items-center gap-2 py-4 text-center">
-                <span aria-hidden="true" className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">{outcome.icon}</span>
-                <p className="font-heading text-lg font-semibold">{outcome.title}</p>
-                <p className="text-sm text-muted-foreground">{outcome.body}</p>
-              </div>
-            </DialogBody>
-            <DialogFooter><DialogClose asChild><Button>Done</Button></DialogClose></DialogFooter>
-          </>
-        ) : (
-          <form onSubmit={handleSubmit} className="contents">
-            <DialogBody className="space-y-4">
-              {error && <FormError message={error} />}
-              <div role="radiogroup" aria-label="Pay with" className="grid grid-cols-2 gap-2 rounded-lg bg-glass-control p-1">
-                {([['invoice', 'Invoice', QrCode], ['address', 'Lightning address', Zap]] as const).map(([value, label, Icon]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={mode === value}
-                    onClick={() => setMode(value)}
-                    className={cn('flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors', mode === value ? 'bg-glass-control-active text-foreground shadow-card ring-1 ring-input' : 'text-muted-foreground hover:text-foreground')}
-                  >
-                    <Icon aria-hidden="true" className="h-4 w-4" />
-                    {label}
-                  </button>
-                ))}
-              </div>
-              {mode === 'invoice' ? (
-                <div className="space-y-2">
-                  <Label htmlFor="send-invoice">Lightning invoice</Label>
-                  <Input id="send-invoice" placeholder="lnbc…" value={invoice} onChange={(e) => setInvoice(e.target.value)} className="font-mono text-sm" autoComplete="off" required />
-                </div>
-              ) : (
-                <>
-                  <div className="space-y-2">
-                    <Label htmlFor="send-address">Lightning address</Label>
-                    <Input id="send-address" type="email" placeholder="name@wallet.example" value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="off" required />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="send-amount">Amount (sats)</Label>
-                    <Input id="send-amount" inputMode="numeric" placeholder="1,000" value={amount} onChange={(e) => /^\d{0,9}$/.test(e.target.value) && setAmount(e.target.value)} required />
-                  </div>
-                </>
-              )}
-            </DialogBody>
-            <DialogFooter>
-              <DialogClose asChild><Button variant="outline" disabled={loading}>Cancel</Button></DialogClose>
-              <Button type="submit" disabled={loading}>{loading ? 'Sending…' : 'Send payment'}</Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-interface WalletOption {
-  key: string;
-  icon: React.ReactNode;
-  title: string;
-  detail: string;
-  disabled?: boolean;
-}
-
-/** First step of Receive and Send when the wallet holds more than Bitcoin: pick the coin or method. */
-function OptionDialog({ title, description, options, onSelect, onClose }: { title: string; description: string; options: WalletOption[]; onSelect: (key: string) => void; onClose: () => void }) {
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <DialogBody className="space-y-2">
-          {options.map((option) => (
-            <button
-              key={option.key}
-              type="button"
-              disabled={option.disabled}
-              onClick={() => onSelect(option.key)}
-              className="flex w-full items-center gap-3 rounded-lg border border-input p-3 text-left transition-colors hover:border-primary/50 hover:bg-brand-subtle focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50"
-            >
-              <span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center">{option.icon}</span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-medium">{option.title}</span>
-                <span className="num block truncate text-xs text-muted-foreground">{option.detail}</span>
-              </span>
-              <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
-            </button>
-          ))}
-        </DialogBody>
-      </DialogContent>
-    </Dialog>
-  );
-}
 
 const COIN_KINDS: Record<string, CoinKind> = { USDT: 'usdt', USDC: 'usdc' };
 
@@ -335,8 +86,10 @@ export function WalletPage() {
   const [paymentPage, setPaymentPage] = useState(1);
   const [tab, setTab] = useState('deposits');
   const [dialog, setDialog] = useState<'receive' | 'send' | null>(null);
-  // With stablecoins on, Receive and Send first ask which coin or method.
+  // Send always asks where the money goes (local currency, or a coin); with stablecoins on,
+  // Receive asks which coin or method.
   const [chooser, setChooser] = useState<'receive' | 'send' | null>(null);
+  const [showPayout, setShowPayout] = useState(false);
   const stable = useStablecoins();
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
@@ -369,13 +122,21 @@ export function WalletPage() {
     ...stable.balances.map((b) => ({ key: `deposit:${b.asset}`, icon: coinIcon(b.asset), title: b.asset, detail: 'On-chain deposit to your address' })),
     ...(stable.collectionsOn ? [{ key: 'collect', icon: <Smartphone className="h-5 w-5 text-muted-foreground" />, title: 'Mobile money', detail: 'Collect from a customer in Ghana, credited as stablecoin' }] : []),
   ];
+  const payable = ['Bitcoin', ...stable.balances.filter((b) => b.payout_enabled === true).map((b) => b.asset)];
   const sendOptions: WalletOption[] = [
+    {
+      key: 'payout',
+      icon: <Landmark className="h-5 w-5 text-muted-foreground" />,
+      title: 'Bank or mobile money',
+      detail: `Pay out in local currency · from ${payable.join(', ').replace(/, ([^,]*)$/, ' or $1')}`,
+    },
     { key: 'btc', icon: <CoinIcon kind="btc" size={32} />, title: 'Bitcoin', detail: balance ? `${formatSats(balance.available_sats)} available · Lightning` : 'Lightning', disabled: !canSendBtc },
     ...stable.balances.map((b) => ({ key: `withdraw:${b.asset}`, icon: coinIcon(b.asset), title: b.asset, detail: `${formatStablecoin(b.available, b.asset)} available · on-chain`, disabled: !isPositiveDecimal(b.available) })),
   ];
   const choose = (key: string) => {
     const flow = chooser;
     setChooser(null);
+    if (key === 'payout') return setShowPayout(true);
     if (key === 'btc') return setDialog(flow);
     if (key === 'collect') return stable.setDialog({ kind: 'collect', asset: stable.balances[0].asset });
     const [kind, asset] = key.split(':');
@@ -442,7 +203,7 @@ export function WalletPage() {
               <ArrowDownLeft aria-hidden="true" className="h-4 w-4" />
               Receive
             </Button>
-            <Button onClick={() => (stable.enabled ? setChooser('send') : setDialog('send'))} disabled={stable.enabled ? sendOptions.every((o) => o.disabled) : !balance || frozen || balance.available_sats === 0}>
+            <Button onClick={() => setChooser('send')}>
               <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
               Send
             </Button>
@@ -687,7 +448,8 @@ export function WalletPage() {
       </Card>
 
       {chooser === 'receive' && <OptionDialog title="Receive" description="What do you want to receive?" options={receiveOptions} onSelect={choose} onClose={() => setChooser(null)} />}
-      {chooser === 'send' && <OptionDialog title="Send" description="What do you want to send?" options={sendOptions} onSelect={choose} onClose={() => setChooser(null)} />}
+      {chooser === 'send' && <OptionDialog title="Send" description="Where is the money going?" options={sendOptions} onSelect={choose} onClose={() => setChooser(null)} />}
+      <CreatePayoutSheet open={showPayout} onOpenChange={setShowPayout} onSuccess={reloadAll} />
       {stable.enabled && <StablecoinDialogs s={stable} />}
 
       {dialog === 'receive' && <ReceiveDialog onClose={() => setDialog(null)} onCreated={() => { invoices.reload(); summary.reload(); }} />}

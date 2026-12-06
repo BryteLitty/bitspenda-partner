@@ -166,7 +166,7 @@ test('reduced transparency / more contrast: glass becomes solid and the backdrop
   const input = await tokenColor(page, '--input');
   expect(await card.evaluate((el) => [getComputedStyle(el).borderTopWidth, getComputedStyle(el).borderTopColor])).toEqual(['1px', input]);
   // The emphasis bar is a child element, so hiding the sheen's ::before doesn't hide it.
-  const bar = page.locator('a.glass-sheen[href="/wallet"] [data-emphasis-bar]');
+  const bar = page.locator('main .glass-sheen [data-emphasis-bar]').first();
   await expect(bar).toBeVisible();
   expect(await bgAlpha(bar)).toBe(1);
 });
@@ -272,7 +272,9 @@ for (const theme of ['light', 'dark'] as const) {
   test(`${theme}: wallet "Pay with" segmented control is translucent`, async ({ page }) => {
     await useTheme(page, theme);
     await page.goto('/wallet');
+    // Send asks where the money goes; Bitcoin opens the Lightning send dialog.
     await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Send' }).getByRole('button', { name: /^Bitcoin/ }).click();
     const group = page.getByRole('radiogroup', { name: 'Pay with' });
     await expect(group).toBeVisible();
     expect(await bgAlpha(group)).toBeLessThan(0.7);
@@ -377,8 +379,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(page.locator('main tbody button').first()).toBeVisible();
     const ring = await tokenColor(page, '--ring');
 
-    // StatCard link: the glass card itself is outlined (offset outside it).
-    const statSelector = 'main a.glass-sheen[href="/wallet"]';
+    // Card link (the payouts summary): the glass card itself is outlined (offset outside it).
+    const statSelector = 'main a.glass-sheen[href="/payouts"]';
     await tabTo(page, statSelector);
     const stat = await page.locator(':focus').evaluate(
       (el, fn) => new Function('el', 'pseudo', 'box', `return (${fn})(el, pseudo, box)`)(el, null, el.getBoundingClientRect()),
