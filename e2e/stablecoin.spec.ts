@@ -1,7 +1,8 @@
 // Stablecoin balance (USDT / USDC) on /wallet and in the payout sheet, against the local mock
 // API (fictional data). The mock answers 403 on every stablecoin endpoint unless a test turns
 // stablecoins on, as the real API does until the platform enables them.
-import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { type APIRequestContext, type Page } from '@playwright/test';
+import { test, expect, answerStepUp } from './step-up';
 import { MOCK_API_URL } from './mock-api/fixtures.mjs';
 
 type Logged = { method: string; path: string; body?: Record<string, unknown> };
@@ -23,6 +24,11 @@ async function requestsTo(request: APIRequestContext, method: string, path: stri
 async function choose(page: Page, action: 'Receive' | 'Send', option: RegExp) {
   await page.getByRole('button', { name: action, exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: option }).click();
+}
+
+/** The dashboard's one Send button asks where the money goes; bank or mobile money opens the payout form. */
+async function openPayout(page: Page) {
+  await choose(page, 'Send', /^Bank or mobile money/);
 }
 
 async function fillWithdrawal(page: Page, amount: string) {
@@ -49,7 +55,7 @@ test('not enabled (403): the wallet shows no stablecoin section and no error', a
 
   // The payout sheet offers Lightning only.
   await page.goto('/dashboard');
-  await page.getByRole('button', { name: 'Send payout', exact: true }).first().click();
+  await openPayout(page);
   await expect(page.getByRole('button', { name: 'Get Quote' })).toBeVisible();
   await expect(page.getByRole('radiogroup', { name: 'Pay from' })).toHaveCount(0);
 });
@@ -157,6 +163,7 @@ test('withdraw: an API refusal shows its message, and a retry reuses the referen
   await dialog.getByRole('button', { name: 'Confirm withdrawal' }).click();
   await expect(dialog.getByRole('alert')).toContainText('the balance does not cover the amount and the fee');
   await dialog.getByRole('button', { name: 'Confirm withdrawal' }).click();
+  await answerStepUp(page);
   await expect.poll(async () => (await requestsTo(request, 'POST', '/tenant/wallet/stablecoin-withdrawals')).length).toBe(2);
   const [first, retry] = await requestsTo(request, 'POST', '/tenant/wallet/stablecoin-withdrawals');
   expect(retry.body?.reference).toBe(first.body?.reference);
@@ -177,7 +184,7 @@ test('withdraw: an API refusal shows its message, and a retry reuses the referen
 test('payout: paying from the USDT wallet quotes with funding "balance" and submits pay-from-balance', async ({ page, request }) => {
   await enableStablecoins(request);
   await page.goto('/dashboard');
-  await page.getByRole('button', { name: 'Send payout', exact: true }).first().click();
+  await openPayout(page);
   const payWith = page.getByRole('radiogroup', { name: 'Pay from' });
   // Every wallet is listed; one with no funds can't be picked (USDC is empty in the fixtures).
   await expect(payWith.getByRole('radio')).toHaveCount(3);
@@ -203,10 +210,28 @@ test('payout: paying from the USDT wallet quotes with funding "balance" and subm
   expect(await requestsTo(request, 'POST', '/tenant/payouts/qt_new/initialize')).toHaveLength(0);
 });
 
+test('payout: a wallet the platform has not allowed for payouts is not offered', async ({ page, request }) => {
+  await request.post(`${MOCK_API_URL}/__mock/state`, { data: { stablecoins: true, payoutDisabled: ['USDT'] } });
+  await page.goto('/dashboard');
+  await openPayout(page);
+  const payWith = page.getByRole('radiogroup', { name: 'Pay from' });
+  await expect(payWith.getByRole('radio')).toHaveCount(2);
+  await expect(payWith.getByRole('radio', { name: /USDT wallet/ })).toHaveCount(0);
+  await expect(payWith.getByRole('radio', { name: /USDC wallet/ })).toBeVisible();
+});
+
+test('payout: with no wallet allowed for payouts, the form is Lightning only', async ({ page, request }) => {
+  await request.post(`${MOCK_API_URL}/__mock/state`, { data: { stablecoins: true, payoutDisabled: ['USDT', 'USDC'] } });
+  await page.goto('/dashboard');
+  await openPayout(page);
+  await expect(page.getByLabel(/Amount \(GHS\)/)).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: 'Pay from' })).toHaveCount(0);
+});
+
 test('payout: Lightning stays the default and is unchanged when a balance exists', async ({ page, request }) => {
   await enableStablecoins(request);
   await page.goto('/dashboard');
-  await page.getByRole('button', { name: 'Send payout', exact: true }).first().click();
+  await openPayout(page);
   await expect(page.getByRole('radiogroup', { name: 'Pay from' })).toBeVisible();
   await page.getByLabel(/Amount \(GHS\)/).fill('100');
   await page.getByLabel('Phone Number').fill('0241234567');
@@ -308,7 +333,7 @@ test('Bitcoin is one of the Receive and Send options and opens the same Lightnin
 test('dashboard: the balance card is the whole wallet when stablecoins are on', async ({ page, request }) => {
   await enableStablecoins(request);
   await page.goto('/dashboard');
-  const card = page.getByRole('region', { name: 'Key figures' }).getByRole('link', { name: /Available balance/ });
+  const card = page.getByRole('region', { name: 'Key figures' }).getByRole('group', { name: 'Available balance' });
   await expect(card).toContainText('120.50 USDT · 0.00 USDC');
   const money = (text: string | null) => Number((text ?? '').replace(/[^0-9.]/g, ''));
   const total = money(await card.getByText(/^≈ \$/).textContent());
@@ -316,9 +341,40 @@ test('dashboard: the balance card is the whole wallet when stablecoins are on', 
   // With stablecoins off the same card is the Bitcoin balance; the total is that plus 120.50.
   await request.post(`${MOCK_API_URL}/__mock/reset`);
   await page.reload();
-  const btcOnly = page.getByRole('region', { name: 'Key figures' }).getByRole('link', { name: /Available balance/ });
+  const btcOnly = page.getByRole('region', { name: 'Key figures' }).getByRole('group', { name: 'Available balance' });
   await expect(btcOnly.getByText(/sats$/)).toBeVisible();
   const btc = money(await btcOnly.getByText(/^\$[\d,]+\.\d{2}$/).textContent());
   expect(Math.abs(total - (btc + 120.5))).toBeLessThan(0.02);
-  await expect(page.getByText('Receive BTC')).toBeVisible();
+  // Without stablecoins, Receive goes straight to the Lightning invoice, as on the Wallet page.
+  await btcOnly.getByRole('button', { name: 'Receive', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Receive bitcoin' })).toBeVisible();
+});
+
+test('dashboard: one Send asks where the money goes, and each choice opens its form', async ({ page, request }) => {
+  await enableStablecoins(request);
+  await page.goto('/dashboard');
+  // The page has exactly one Send and one Receive, both on the balance card.
+  await expect(page.getByRole('button', { name: /^Send/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^Receive/ })).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('button', { name: /^Bank or mobile money.*from Bitcoin, USDT or USDC/ })).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: /^Bitcoin.*sats available/ })).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: /^USDT.*120\.50 USDT available/ })).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: /^USDC/ })).toBeDisabled();
+  await dialog.getByRole('button', { name: /^USDT/ }).click();
+  await expect(page.getByRole('dialog').getByLabel('Amount (USDT)')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  await choose(page, 'Receive', /^USDT/);
+  await expect(page.getByRole('dialog').getByTestId('deposit-address')).toHaveText('TMockTronAddress0000000000000000001');
+});
+
+test('dashboard: settling checkout payments to fiat is a line on the balance card, not a separate action', async ({ page }) => {
+  await page.goto('/dashboard');
+  const card = page.getByRole('group', { name: 'Available balance' });
+  await expect(card.getByText('Checkout payments stay in bitcoin.')).toBeVisible();
+  await card.getByRole('link', { name: 'Settle to fiat' }).click();
+  await expect(page).toHaveURL(/\/checkout\/settings$/);
 });

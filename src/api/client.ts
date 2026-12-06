@@ -1,6 +1,7 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { readStoredSession, setRevokeHandler, useAuthStore } from '@/stores/authStore';
 import { API_URL } from './config';
+import { STEP_UP_HEADER, isStepUpRequiredMessage, requestStepUpToken, stepUpActionFor } from '@/lib/stepUp';
 
 export { API_URL };
 
@@ -13,7 +14,8 @@ export const apiClient = axios.create({
 
 // `_epoch`: the session epoch the request was sent in. A 401 from an earlier session (signed
 // out, or a new sign-in since) is never replayed with the current session's token.
-type RetriableConfig = InternalAxiosRequestConfig & { _retry?: boolean; _epoch?: number };
+// `_stepUpRetried`: this request was already sent again with a fresh step-up token once.
+type RetriableConfig = InternalAxiosRequestConfig & { _retry?: boolean; _epoch?: number; _stepUpRetried?: boolean };
 
 // The store is the single source of truth for tokens; it mirrors them to localStorage.
 apiClient.interceptors.request.use((config: RetriableConfig) => {
@@ -21,6 +23,16 @@ apiClient.interceptors.request.use((config: RetriableConfig) => {
   config._epoch ??= sessionEpoch;
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
+// Money and security actions need a second factor: ask for it just before sending. A request
+// that already carries a token (a replay after a token refresh) keeps it.
+apiClient.interceptors.request.use(async (config: RetriableConfig) => {
+  const action = stepUpActionFor(config.method, config.url);
+  if (action && !config.headers.get(STEP_UP_HEADER)) {
+    config.headers.set(STEP_UP_HEADER, await requestStepUpToken(action));
   }
   return config;
 });
@@ -149,6 +161,15 @@ apiClient.interceptors.response.use(
   async (error: AxiosError) => {
     const original = error.config as RetriableConfig | undefined;
     const isAuthCall = original?.url?.startsWith('/tenant/auth/');
+
+    // The API wants this action confirmed and the request had no usable token: confirm once
+    // more and send it again with a fresh one.
+    const message = (error.response?.data as { error?: { message?: unknown } } | undefined)?.error?.message;
+    if (error.response?.status === 403 && original && !original._stepUpRetried && isStepUpRequiredMessage(message)) {
+      original._stepUpRetried = true;
+      original.headers.set(STEP_UP_HEADER, await requestStepUpToken(stepUpActionFor(original.method, original.url) ?? 'Confirm this action'));
+      return apiClient(original);
+    }
 
     if (error.response?.status !== 401 || !original || original._retry || isAuthCall) {
       return Promise.reject(error);

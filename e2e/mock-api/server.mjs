@@ -9,7 +9,12 @@
 //   POST /__mock/reset           -> clear the request log and restore the fixture state
 //   POST /__mock/state           -> merge JSON into the mutable state (e.g. {"country":"KE","scenario":"empty"})
 //                                   {"stablecoins":true} enables the stablecoin balance endpoints (403 otherwise);
-//                                   {"collections":false} switches collections off (404 on their routes)
+//                                   {"collections":false} switches collections off (404 on their routes);
+//                                   {"payoutDisabled":["USDT"]} marks those balances payout_enabled: false
+//                                   {"payoutCountries":["GH","KE"]} limits GET /tenant/markets payout rows ([] for none)
+//
+// Step-up: money and security routes need X-Step-Up-Token, issued by POST /tenant/mfa/step-up for
+// the code 123456 (or any passkey assertion). One token, one request, as on the real API.
 import http from 'node:http';
 import { buildFixtures, MOCK_API_PORT } from './fixtures.mjs';
 
@@ -23,6 +28,28 @@ function initialState() {
 let state = initialState();
 let fixtures = buildFixtures(state);
 let requests = [];
+let stepUp = { next: 1, unused: new Set() };
+
+const STEP_UP_CODE = '123456';
+const STEP_UP_ROUTES = [
+  ['POST', /^\/tenant\/payouts\/[^/]+\/(initialize|pay-from-balance)$/],
+  ['POST', /^\/tenant\/wallet\/payments\/(invoice|ln-address)$/],
+  ['POST', /^\/tenant\/wallet\/stablecoin-withdrawals$/],
+  ['PUT', /^\/tenant\/checkout\/settings$/],
+  ['PUT', /^\/tenant\/checkout\/(external-)?lightning-address$/],
+  ['DELETE', /^\/tenant\/checkout\/(external-)?lightning-address$/],
+  ['PUT', /^\/tenant\/settings\/webhook$/],
+  ['POST', /^\/tenant\/mfa\/totp\/disable$/],
+  ['DELETE', /^\/tenant\/api-keys\/[^/]+$/],
+];
+
+// Spends the request's step-up token; returns the refusal when it has none or a spent one.
+function checkStepUp(method, path, token) {
+  if (!STEP_UP_ROUTES.some(([m, re]) => m === method && re.test(path))) return null;
+  if (!token) return [403, { error: { code: 'STEP_UP_REQUIRED', message: 'Confirm this action with your authenticator code or passkey: send X-Step-Up-Token' } }];
+  if (!stepUp.unused.delete(token)) return [403, { error: { code: 'STEP_UP_INVALID', message: 'The confirmation is invalid, expired or already used. Confirm again.' } }];
+  return null;
+}
 
 function send(res, code, body) {
   res.writeHead(code, { 'Content-Type': 'application/json' });
@@ -59,8 +86,10 @@ function readBody(req) {
   });
 }
 
-function route(method, path, url, body, authorization) {
+function route(method, path, url, body, authorization, stepUpToken) {
   const f = fixtures;
+  const refused = checkStepUp(method, path, stepUpToken);
+  if (refused) return refused;
   const key = `${method} ${path}`;
   const statics = {
     'POST /tenant/auth/login': () => {
@@ -89,6 +118,14 @@ function route(method, path, url, body, authorization) {
     'GET /tenant/checkout/lightning-address': () => [200, f.lightningAddress],
     'GET /tenant/checkout/external-lightning-address': () => [200, { external_lightning_address: '' }],
     'GET /tenant/mfa/status': () => [200, f.mfaStatus],
+    'GET /tenant/markets': () => [200, { success: true, data: f.markets }],
+    'GET /tenant/mfa/step-up/passkey-challenge': () => [200, { options: { publicKey: { challenge: 'bW9jay1jaGFsbGVuZ2U', rpId: 'localhost', allowCredentials: [], userVerification: 'preferred' } }, session_data: 'mock-session' }],
+    'POST /tenant/mfa/step-up': () => {
+      if (body?.totp_code !== STEP_UP_CODE && !body?.passkey_assertion) return [400, { error: { code: 'VALIDATION_ERROR', message: 'Invalid TOTP code' } }];
+      const token = `stepup_${stepUp.next++}`;
+      stepUp.unused.add(token);
+      return [200, { step_up_token: token, expires_in: 300, header: 'X-Step-Up-Token' }];
+    },
     'GET /tenant/api-keys/mfa-status': () => [200, { mfa_enabled: true, ...f.mfaStatus }],
     'GET /tenant/api-keys': () => [200, { keys: f.apiKeys }],
     'GET /tenant/passkeys': () => [200, { passkeys: [] }],
@@ -176,7 +213,7 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
   }
-  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Passkey-Assertion, X-TOTP-Code');
+  res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Passkey-Assertion, X-TOTP-Code, X-Step-Up-Token');
   res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
   if (req.method === 'OPTIONS') return send(res, 204);
 
@@ -184,7 +221,7 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === '/__mock/requests') return send(res, 200, requests);
   if (url.pathname === '/__mock/reset') {
-    state = initialState(); fixtures = buildFixtures(state); requests = [];
+    state = initialState(); fixtures = buildFixtures(state); requests = []; stepUp = { next: 1, unused: new Set() };
     return send(res, 200, { ok: true });
   }
   if (url.pathname === '/__mock/state') {
@@ -192,7 +229,8 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, state);
   }
 
-  requests.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body });
+  const stepUpToken = req.headers['x-step-up-token'];
+  requests.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body, ...(stepUpToken ? { stepUpToken } : {}) });
 
   const isAuth = url.pathname.startsWith('/tenant/auth/');
   if (!isAuth && url.pathname.startsWith('/tenant/') && !req.headers.authorization) {
@@ -201,7 +239,7 @@ const server = http.createServer(async (req, res) => {
   if (state.scenario === 'error' && !isAuth) {
     return setTimeout(() => send(res, 500, { error: { code: 'INTERNAL', message: 'Mock server error' } }), DELAY);
   }
-  const [code, payload] = route(req.method, url.pathname, url, body, req.headers.authorization);
+  const [code, payload] = route(req.method, url.pathname, url, body, req.headers.authorization, stepUpToken);
   setTimeout(() => send(res, code, payload), DELAY);
 });
 

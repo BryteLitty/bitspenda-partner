@@ -19,13 +19,11 @@ import { QRCodeSVG } from 'qrcode.react';
 import * as checkoutApi from '@/api/checkout';
 import * as banksApi from '@/api/banks';
 import * as tenantApi from '@/api/tenant';
-import * as authApi from '@/api/auth';
 import { getErrorMessage } from '@/api/client';
 import type { CheckoutSettings, SettlementMode, PayoutTiming } from '@/types/checkout';
 import type { Bank } from '@/types/payout';
 import { cn } from '@/lib/utils';
 import { ModalShell, ModalTitle } from '@/components/ui/modal';
-import { VerificationDialog } from './VerificationDialog';
 
 const DOMAIN = 'bitspenda.com';
 
@@ -309,9 +307,6 @@ export function CheckoutSettingsPage() {
   const [businessName, setBusinessName] = useState('');
 
   // MFA
-  const [mfaStatus, setMfaStatus] = useState<{ totp_enabled: boolean; passkey_enabled: boolean } | null>(null);
-  const [showVerifyDialog, setShowVerifyDialog] = useState(false);
-  const [verifyAction, setVerifyAction] = useState<'bank' | 'momo' | 'lightning' | null>(null);
   // Account-name lookups: the pair last tried automatically, and the pair currently typed.
   const loadSeqRef = useRef(0);
   const lastBankAttemptRef = useRef('');
@@ -335,13 +330,11 @@ export function CheckoutSettingsPage() {
     setLoading(true);
     setLoadError('');
     try {
-      const [settingsRes, profileRes, mfaStatusRes] = await Promise.all([
+      const [settingsRes, profileRes] = await Promise.all([
         checkoutApi.getCheckoutSettings(),
         tenantApi.getProfile(),
-        authApi.getMFAStatus().catch(() => ({ totp_enabled: false, passkey_enabled: false })),
       ]);
       if (stale()) return;
-      setMfaStatus(mfaStatusRes);
       setSettings(settingsRes);
       setBusinessName(profileRes.name || '');
 
@@ -628,12 +621,13 @@ export function CheckoutSettingsPage() {
     }
   };
 
-  const handleRemoveBankClick = () => { setVerifyAction('bank'); setShowVerifyDialog(true); };
-  const handleRemoveMomoClick = () => { setVerifyAction('momo'); setShowVerifyDialog(true); };
-  const handleRemoveLightningClick = () => { setVerifyAction('lightning'); setShowVerifyDialog(true); };
+  // Each removal is confirmed with a second factor by the API client's "Confirm it's you" dialog.
+  const handleRemoveBankClick = () => handleRemove('bank');
+  const handleRemoveMomoClick = () => handleRemove('momo');
+  const handleRemoveLightningClick = () => handleRemove('lightning');
 
-  const handleVerifiedRemove = async () => {
-    if (verifyAction === 'bank') {
+  const handleRemove = async (action: 'bank' | 'momo' | 'lightning') => {
+    if (action === 'bank') {
       setRemovingBank(true);
       try {
         // The API ignores omitted/null fields and overwrites all fiat fields on update,
@@ -653,7 +647,7 @@ export function CheckoutSettingsPage() {
         }
       } catch (err) { toast.error(getErrorMessage(err)); }
       finally { setRemovingBank(false); }
-    } else if (verifyAction === 'momo') {
+    } else if (action === 'momo') {
       setRemovingMomo(true);
       try {
         const updated = await checkoutApi.updateCheckoutSettings({
@@ -672,7 +666,7 @@ export function CheckoutSettingsPage() {
         }
       } catch (err) { toast.error(getErrorMessage(err)); }
       finally { setRemovingMomo(false); }
-    } else if (verifyAction === 'lightning') {
+    } else if (action === 'lightning') {
       setSavingLightningAddress(true);
       try {
         await checkoutApi.disableLightningAddress();
@@ -681,7 +675,6 @@ export function CheckoutSettingsPage() {
       } catch (err) { toast.error(getErrorMessage(err)); }
       finally { setSavingLightningAddress(false); }
     }
-    setVerifyAction(null);
   };
 
   const copyAddress = async () => {
@@ -1104,16 +1097,6 @@ export function CheckoutSettingsPage() {
       {showSticker && lightningAddress && (
         <PrintableSticker lightningAddress={lightningAddress} businessName={businessName || lightningAddress} onClose={() => setShowSticker(false)} />
       )}
-
-      <VerificationDialog
-        isOpen={showVerifyDialog}
-        onClose={() => { setShowVerifyDialog(false); setVerifyAction(null); }}
-        onVerified={handleVerifiedRemove}
-        title={verifyAction === 'bank' ? 'Remove bank account' : verifyAction === 'momo' ? 'Remove mobile money account' : 'Disable Lightning Address'}
-        description={verifyAction === 'lightning' ? 'Verify your identity to disable your Lightning Address.' : 'Verify your identity to remove this payout account.'}
-        mfaStatus={mfaStatus}
-        actionText={verifyAction === 'lightning' ? 'Verify and disable' : 'Verify and remove'}
-      />
     </div>
   );
 }

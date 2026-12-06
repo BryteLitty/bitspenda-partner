@@ -160,6 +160,13 @@ export function buildFixtures(state) {
     },
     lightningAddress: { lightning_address: '', lightning_address_enabled: false, full_address: '' },
     mfaStatus: { totp_enabled: true, passkey_enabled: false },
+    // The tenant's markets (GET /tenant/markets): every built-in payout country unless the test limits them.
+    markets: [
+      ...[['GH', 'GHS', 'mobile_money', '20.00', '10000.00'], ['NG', 'NGN', 'bank', '1000.00', '2000000.00'], ['KE', 'KES', 'mobile_money', '150.00', '100000.00'], ['UG', 'UGX', 'mobile_money', '5500', '5000000'], ['CM', 'XAF', 'mobile_money', '100', '1000000']]
+        .filter(([country]) => !state.payoutCountries || state.payoutCountries.includes(country))
+        .map(([country, currency, method, min, max]) => ({ direction: 'payout', country, currency, method, decimals: 2, min_amount: min, max_amount: max })),
+      { direction: 'collection', country: 'GH', currency: 'GHS', method: 'mobile_money', decimals: 2, min_amount: '1.00', max_amount: '5000.00' },
+    ],
     apiKeys: empty ? [] : [
       { id: 'k1', name: 'Test server key', key_prefix: 'hk_test_ab12', created_by: 'adm_test', created_at: iso(now - 20 * DAY), last_used_at: iso(now - DAY), is_revoked: false },
       { id: 'k2', name: 'Old key', key_prefix: 'hk_test_zz99', created_by: 'adm_test', created_at: iso(now - 60 * DAY), revoked_at: iso(now - 30 * DAY), is_revoked: true },
@@ -167,7 +174,10 @@ export function buildFixtures(state) {
     sessions: [{ id: 's1', ip_address: '127.0.0.1', device_name: 'Test browser', created_at: iso(now - DAY), is_current: true }],
     auditLogs: empty ? [] : Array.from({ length: 6 }, (_, i) => ({
       id: `al_${i}`, admin_id: 'adm_test', action: pick(['login', 'api_key.create', 'payout.create', 'settings.update']),
-      resource_type: 'tenant', ip_address: '127.0.0.1', details: {}, created_at: iso(now - i * DAY / 3),
+      resource_type: 'tenant', ip_address: '127.0.0.1', user_agent: 'Mozilla/5.0 (Test)',
+      actor_type: i === 5 ? 'platform_admin' : 'tenant_admin', actor_name: i === 5 ? 'BitSpenda support' : 'Test Admin',
+      ...(i === 5 ? {} : { actor_email: 'admin@example.test' }),
+      details: i === 1 ? { reason: 'step-up token missing' } : {}, created_at: iso(now - i * DAY / 3),
     })),
     payouts,
     invoices,
@@ -182,8 +192,8 @@ export function buildFixtures(state) {
     },
     // Stablecoin balance (USDT / USDC). Served only when state.stablecoins is on; otherwise 403.
     stablecoinBalances: [
-      { asset: 'USDT', available: '120.500000', reserved: '4.000000', decimals: 6 },
-      { asset: 'USDC', available: '0.000000', reserved: '0.000000', decimals: 6 },
+      { asset: 'USDT', available: '120.500000', reserved: '4.000000', decimals: 6, payout_enabled: !(state.payoutDisabled ?? []).includes('USDT') },
+      { asset: 'USDC', available: '0.000000', reserved: '0.000000', decimals: 6, payout_enabled: !(state.payoutDisabled ?? []).includes('USDC') },
     ],
     depositAddresses: [{ chain: 'trc20', address: 'TMockTronAddress0000000000000000001', assets: ['USDT'], created_at: iso(now - 3 * DAY) }],
     stablecoinDeposits: [

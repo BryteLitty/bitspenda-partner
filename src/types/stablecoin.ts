@@ -7,6 +7,8 @@ export interface StablecoinBalance {
   available: string;
   reserved: string;
   decimals: number;
+  /** Whether the platform lets this tenant pay payouts from this balance. Absent from older APIs. */
+  payout_enabled?: boolean;
 }
 
 export interface DepositAddress {

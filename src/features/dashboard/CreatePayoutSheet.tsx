@@ -32,6 +32,9 @@ import {
 import * as payoutsApi from '@/api/payouts';
 import * as banksApi from '@/api/banks';
 import * as stablecoinApi from '@/api/stablecoin';
+import * as marketsApi from '@/api/markets';
+import { payoutCountries } from '@/features/send/markets';
+import { useNameLookup, type NameLookup } from '@/features/send/hooks/useNameLookup';
 import { getErrorMessage } from '@/api/client';
 import type { Payout, Bank } from '@/types/payout';
 import type { StablecoinBalance } from '@/types/stablecoin';
@@ -84,6 +87,8 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
   // Form state
   const [selectedCountry, setSelectedCountry] = useState<Country>(SUPPORTED_COUNTRIES[0]);
   const [countryDropdownOpen, setCountryDropdownOpen] = useState(false);
+  // The destinations this tenant can pay out to (its payout markets); null while loading.
+  const [countries, setCountries] = useState<Country[] | null>(null);
   const [amount, setAmount] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [accountName, setAccountName] = useState('');
@@ -111,6 +116,9 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
 
   // Computed values
   const selectedBank = banks.find((b) => b.code === bankCode);
+  // The account holder's name, looked up for Nigeria bank and Ghana mobile money recipients.
+  const nameLookup = useNameLookup(open, selectedCountry, accountNumber, bankCode, network);
+  const resolvedName = nameLookup.status === 'found' ? nameLookup.name : '';
   const filteredBanks = bankSearch
     ? banks.filter((b) => b.name.toLowerCase().includes(bankSearch.toLowerCase()))
     : banks;
@@ -189,14 +197,52 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
     }, draftKey);
   }, [step, selectedCountry.code, amount, accountNumber, accountName, bankCode, network, fundingAsset, quote, result, clearDraft, saveDraftIfChanged]);
 
-  // The stablecoin wallets a payout can be paid from. Any failure (stablecoins not enabled answers
-  // 403) just leaves Lightning as the only way to pay.
+  // The countries offered come from the tenant's payout markets. If the list can't be loaded
+  // (an older API without it), every built-in country is offered and the API checks the quote.
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    marketsApi.getPayoutMarkets().then(
+      (markets) => active && setCountries(payoutCountries(markets)),
+      () => active && setCountries(SUPPORTED_COUNTRIES),
+    );
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  // A selected (or restored) country the tenant can't pay out to falls back to the first one offered.
+  useEffect(() => {
+    if (!countries || countries.length === 0 || step !== 'form') return;
+    const current = countries.find((c) => c.code === selectedCountry.code);
+    if (current) {
+      if (current !== selectedCountry) setSelectedCountry(current);
+      return;
+    }
+    setSelectedCountry(countries[0]);
+    setNetwork(countries[0].network || '');
+    setBankCode('');
+  }, [countries, selectedCountry, step]);
+
+  // The stablecoin wallets a payout can be paid from: those the platform allows payouts from
+  // (a balance without the flag is not allowed). Any failure (stablecoins not enabled answers 403)
+  // just leaves Lightning as the only way to pay.
   useEffect(() => {
     if (!open) return;
     let active = true;
     stablecoinApi.getStablecoinBalances().then(
-      (balances) => active && setStableBalances(balances),
-      () => active && setStableBalances([]),
+      (balances) => {
+        if (!active) return;
+        const payable = balances.filter((b) => b.payout_enabled === true);
+        setStableBalances(payable);
+        // A restored draft may name a wallet that is no longer allowed: fall back to Bitcoin.
+        setFundingAsset((asset) => (asset && !payable.some((b) => b.asset === asset) ? '' : asset));
+      },
+      () => {
+        if (!active) return;
+        setStableBalances([]);
+        setFundingAsset('');
+      },
     );
     return () => {
       active = false;
@@ -404,7 +450,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
         beneficiary: {
           type: selectedCountry.paymentType,
           account_number: accountNumber,
-          account_name: selectedCountry.requiresAccountName ? accountName : undefined,
+          account_name: selectedCountry.requiresAccountName ? accountName : resolvedName || undefined,
           bank_code: selectedCountry.code === 'NG' ? bankCode : undefined,
           country: selectedCountry.code,
           network: selectedCountry.paymentType === 'mobile_money' ? (selectedCountry.network || network) : undefined,
@@ -464,8 +510,22 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
           )}
 
           {/* Form Step */}
-          {step === 'form' && (
+          {step === 'form' && countries === null && (
+            <div className="flex justify-center py-8" role="status" aria-label="Loading destinations">
+              <LoadingSpinner />
+            </div>
+          )}
+          {step === 'form' && countries?.length === 0 && (
+            <div className="rounded-lg border p-4 text-sm">
+              <p className="font-medium">No payout destinations yet</p>
+              <p className="mt-1 text-muted-foreground">
+                Your account can't pay out to a bank or mobile money in any country yet. Contact BitSpenda support to add the countries you need.
+              </p>
+            </div>
+          )}
+          {step === 'form' && !!countries?.length && (
             <FormStep
+              countries={countries}
               selectedCountry={selectedCountry}
               countryDropdownOpen={countryDropdownOpen}
               setCountryDropdownOpen={setCountryDropdownOpen}
@@ -491,6 +551,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
               bankSearch={bankSearch}
               setBankSearch={setBankSearch}
               bankDropdownOpen={bankDropdownOpen}
+              nameLookup={nameLookup}
               setBankDropdownOpen={setBankDropdownOpen}
               loading={loading}
               handleGetQuote={handleGetQuote}
@@ -504,6 +565,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
               selectedCountry={selectedCountry}
               accountNumber={accountNumber}
               accountName={accountName}
+              nameLookup={nameLookup}
               selectedBank={selectedBank}
               network={network}
               fundingAsset={fundingAsset}
@@ -538,6 +600,8 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
 
 // Sub-components for each step
 interface FormStepProps {
+  nameLookup: NameLookup;
+  countries: Country[];
   selectedCountry: Country;
   countryDropdownOpen: boolean;
   setCountryDropdownOpen: (open: boolean) => void;
@@ -569,6 +633,8 @@ interface FormStepProps {
 }
 
 function FormStep({
+  nameLookup,
+  countries,
   selectedCountry,
   countryDropdownOpen,
   setCountryDropdownOpen,
@@ -659,7 +725,7 @@ function FormStep({
             <>
               <div className="fixed inset-0 z-40" onClick={() => setCountryDropdownOpen(false)} />
               <div className="absolute z-50 w-full mt-1 bg-popover border rounded-md shadow-overlay">
-                {SUPPORTED_COUNTRIES.map((country) => (
+                {countries.map((country) => (
                   <button
                     key={country.code}
                     type="button"
@@ -832,7 +898,9 @@ function FormStep({
           }}
           onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
           maxLength={selectedCountry.accountNumberLength}
+          aria-describedby={nameLookup.status !== 'none' ? 'payout-account-name' : undefined}
         />
+        <NameLookupStatus lookup={nameLookup} />
       </div>
 
       {/* Account Name */}
@@ -869,11 +937,31 @@ function FormStep({
   );
 }
 
+/** The looked-up account holder's name (or why there is none), under the account number. */
+function NameLookupStatus({ lookup }: { lookup: NameLookup }) {
+  if (lookup.status === 'none') return null;
+  return (
+    <p id="payout-account-name" aria-live="polite" className="flex items-center gap-1.5 text-xs">
+      {lookup.status === 'checking' && (
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
+          Checking the account name…
+        </span>
+      )}
+      {lookup.status === 'found' && <span className="font-medium text-positive">{lookup.name}</span>}
+      {lookup.status === 'not_found' && <span className="text-negative">We couldn't confirm the name for this account. Check the number.</span>}
+      {lookup.status === 'invalid' && <span className="text-negative">{lookup.message}</span>}
+      {lookup.status === 'unavailable' && <span className="text-muted-foreground">Name check unavailable. You can still continue.</span>}
+    </p>
+  );
+}
+
 interface ConfirmStepProps {
   quote: Payout;
   selectedCountry: Country;
   accountNumber: string;
   accountName: string;
+  nameLookup: NameLookup;
   selectedBank: Bank | undefined;
   network: string;
   fundingAsset: string;
@@ -889,6 +977,7 @@ function ConfirmStep({
   selectedCountry,
   accountNumber,
   accountName,
+  nameLookup,
   selectedBank,
   network,
   fundingAsset,
@@ -926,6 +1015,9 @@ function ConfirmStep({
         <h4 className="text-sm font-medium">Recipient Details</h4>
         <Row label={selectedCountry.paymentType === 'bank' ? 'Account' : 'Phone'} value={accountNumber} />
         {selectedCountry.requiresAccountName && <Row label="Name" value={accountName} />}
+        {!selectedCountry.requiresAccountName && nameLookup.status !== 'none' && (
+          <Row label="Name" value={nameLookup.status === 'found' ? nameLookup.name : nameLookup.status === 'checking' ? 'Checking…' : nameLookup.status === 'unavailable' ? 'Name check unavailable' : 'Not confirmed'} />
+        )}
         {selectedBank && <Row label="Bank" value={selectedBank.name} />}
         {selectedCountry.paymentType === 'mobile_money' && (
           <Row label="Network" value={NETWORK_NAMES[selectedCountry.network || network] || network} />
