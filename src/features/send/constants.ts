@@ -13,6 +13,15 @@ export interface Country {
   requiresAccountName: boolean;
   requiresTwoPartName?: boolean;
   placeholder?: string;
+  /**
+   * When set, the number is sent in international form: this prefix, then the
+   * national number without its leading 0 (or with it, if keepLeadingZero).
+   */
+  internationalPrefix?: string;
+  keepLeadingZero?: boolean;
+  /** The national number the user types, checked before a quote is asked for. */
+  numberPattern?: RegExp;
+  numberHint?: string;
 }
 
 export const SUPPORTED_COUNTRIES: Country[] = [
@@ -73,6 +82,65 @@ export const SUPPORTED_COUNTRIES: Country[] = [
     placeholder: '07XXXXXXXX',
   },
   {
+    code: 'RW',
+    name: 'Rwanda',
+    currency: 'RWF',
+    currencySymbol: 'FRw',
+    flag: '🇷🇼',
+    paymentType: 'mobile_money',
+    networks: ['mtn', 'airtel'],
+    minAmount: 100,
+    maxAmount: 10000000,
+    accountNumberLength: 10,
+    requiresAccountName: true,
+    requiresTwoPartName: true,
+    placeholder: '078XXXXXXX',
+    internationalPrefix: '+250',
+    // MTN is 078/079, Airtel is 072/073.
+    numberPattern: /^07[2389]\d{7}$/,
+    numberHint: 'Enter a Rwanda MTN or Airtel number, e.g. 078XXXXXXX',
+  },
+  {
+    code: 'GM',
+    name: 'Gambia',
+    currency: 'GMD',
+    currencySymbol: 'D',
+    flag: '🇬🇲',
+    paymentType: 'mobile_money',
+    networks: ['afrimoney', 'qmoney'],
+    minAmount: 10,
+    maxAmount: 50000,
+    accountNumberLength: 7,
+    requiresAccountName: true,
+    requiresTwoPartName: true,
+    placeholder: '7XXXXXX',
+    internationalPrefix: '+220',
+    numberPattern: /^[2-9]\d{6}$/,
+    numberHint: 'Enter a 7-digit Gambia mobile number, e.g. 7XXXXXX',
+  },
+  {
+    code: 'CI',
+    name: "Côte d'Ivoire",
+    currency: 'XOF',
+    currencySymbol: 'CFA',
+    flag: '🇨🇮',
+    paymentType: 'mobile_money',
+    networks: ['orange', 'mtn', 'moov'],
+    minAmount: 100,
+    maxAmount: 2000000,
+    accountNumberLength: 10,
+    requiresAccountName: true,
+    requiresTwoPartName: true,
+    placeholder: '07XXXXXXXX',
+    // Sent as 225 and the full 10-digit number, the format the storefront's
+    // Ivory Coast payouts use (e.g. 2250171933556).
+    internationalPrefix: '225',
+    keepLeadingZero: true,
+    // Moov is 01, MTN 05, Orange 07.
+    numberPattern: /^0[157]\d{8}$/,
+    numberHint: "Enter a Côte d'Ivoire Orange, MTN or Moov number, e.g. 07XXXXXXXX",
+  },
+  {
     code: 'CM',
     name: 'Cameroon',
     currency: 'XAF',
@@ -92,6 +160,10 @@ export const NETWORK_NAMES: Record<string, string> = {
   mtn: 'MTN Mobile Money',
   mpesa: 'M-Pesa',
   airtel: 'Airtel Money',
+  afrimoney: 'Afrimoney',
+  qmoney: 'QMoney',
+  orange: 'Orange Money',
+  moov: 'Moov Money',
 };
 
 export const TERMINAL_STATUSES = ['completed', 'failed', 'expired', 'cancelled'] as const;

@@ -24,7 +24,7 @@ export function buildFixtures(state) {
 
   const payoutStatuses = ['completed', 'completed', 'completed', 'completed', 'processing', 'failed', 'awaiting_payment', 'expired'];
   const currencies = { GH: 'GHS', NG: 'NGN', KE: 'KES' };
-  const rates = { GH: 12.4, NG: 1540, KE: 129 };
+  const rates = { GH: 12.4, NG: 1540, KE: 129, RW: 1448, GM: 71, CI: 600 };
   const payouts = empty ? [] : Array.from({ length: 42 }, (_, i) => {
     const usd = rnd() * 1800 + 12;
     const created = now - Math.floor(rnd() * 13 * DAY);

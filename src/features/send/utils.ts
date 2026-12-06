@@ -46,6 +46,10 @@ export function validatePayoutDetails(
       : `Phone number must be ${country.accountNumberLength} digits`;
   }
 
+  if (country.numberPattern && !country.numberPattern.test(accountNumber)) {
+    return country.numberHint || 'Please enter a valid phone number';
+  }
+
   if (country.code === 'NG' && !bankCode) {
     return 'Please select a bank';
   }
@@ -64,4 +68,16 @@ export function validatePayoutDetails(
   }
 
   return null;
+}
+
+/**
+ * The account number as the payout is sent. Countries with an international
+ * prefix are paid in that form (0795452025 → +250795452025; Côte d'Ivoire
+ * keeps its leading 0: 0171933556 → 2250171933556); the rest are sent as typed.
+ */
+export function toPayoutAccountNumber(country: Country, accountNumber: string): string {
+  if (!country.internationalPrefix) return accountNumber;
+  const digits = accountNumber.replace(/\D/g, '');
+  const national = country.keepLeadingZero ? digits : digits.replace(/^0/, '');
+  return `${country.internationalPrefix}${national}`;
 }
