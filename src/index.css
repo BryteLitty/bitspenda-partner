@@ -401,6 +401,17 @@
     --glass-blur: 12px;
   }
   /*
+   * While a dialog or sheet is open, the chrome sits under its scrim: nothing behind it needs
+   * frosting, and Chrome re-rasterises a backdrop filter under a fixed overlay on every repaint
+   * above it (hovering an input in the sheet), so the sidebar flickered and its frost dropped
+   * out around the opaque active pill. Under a scrim the chrome is solid and unblurred.
+   */
+  body:has(.bg-scrim) .glass-strong.glass-chrome {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background-color: var(--card);
+  }
+  /*
    * Overlay panels (dialog, modal, sheet, mobile nav, popover) sit over the dark scrim and busy
    * page content, so only they get the opaque-ish --glass-overlay; page glass stays near-clear.
    */

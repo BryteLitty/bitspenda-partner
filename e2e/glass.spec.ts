@@ -421,3 +421,32 @@ test('glass frosts with a plain blur: no SVG backdrop filter (too costly per fra
   expect(popoverFilter).not.toContain('url(');
   expect(popoverFilter).toContain('blur(20px)');
 });
+
+// Under a sheet's scrim the sidebar and header drop their backdrop blur and turn solid: Chrome
+// re-rasterised the blur on every repaint above it (hovering a field in the sheet), so the
+// sidebar flickered and its frost dropped out around the opaque active pill.
+test('with the payout sheet open, the sidebar is solid and its active tab stays inside it', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/wallet');
+  const sidebar = page.locator('aside.glass-chrome');
+  expect(await sidebar.evaluate((el) => getComputedStyle(el).backdropFilter)).not.toBe('none');
+
+  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Send' }).getByRole('button', { name: /^Bank or mobile money/ }).click();
+  const phone = page.getByLabel('Phone Number');
+  await phone.hover();
+  await phone.focus();
+  expect(await sidebar.evaluate((el) => getComputedStyle(el).backdropFilter)).toBe('none');
+  expect(await bgAlpha(sidebar)).toBe(1);
+  const header = page.locator('header.glass-chrome');
+  expect(await header.evaluate((el) => getComputedStyle(el).backdropFilter)).toBe('none');
+
+  // The open sheet hides the page from assistive tech, so find the active link by attribute.
+  const active = sidebar.locator('a[aria-current="page"]');
+  const [box, pill] = [await sidebar.boundingBox(), await active.boundingBox()];
+  expect(pill!.x + pill!.width).toBeLessThanOrEqual(box!.x + box!.width - 12);
+
+  // Closing the sheet brings the glass back.
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect.poll(() => sidebar.evaluate((el) => getComputedStyle(el).backdropFilter)).not.toBe('none');
+});
