@@ -24,7 +24,7 @@ export function buildFixtures(state) {
 
   const payoutStatuses = ['completed', 'completed', 'completed', 'completed', 'processing', 'failed', 'awaiting_payment', 'expired'];
   const currencies = { GH: 'GHS', NG: 'NGN', KE: 'KES' };
-  const rates = { GH: 12.4, NG: 1540, KE: 129 };
+  const rates = { GH: 12.4, NG: 1540, KE: 129, RW: 1448, GM: 71, CI: 600 };
   const payouts = empty ? [] : Array.from({ length: 42 }, (_, i) => {
     const usd = rnd() * 1800 + 12;
     const created = now - Math.floor(rnd() * 13 * DAY);
@@ -162,7 +162,7 @@ export function buildFixtures(state) {
     mfaStatus: { totp_enabled: true, passkey_enabled: false },
     // The tenant's markets (GET /tenant/markets): every built-in payout country unless the test limits them.
     markets: [
-      ...[['GH', 'GHS', 'mobile_money', '20.00', '10000.00'], ['NG', 'NGN', 'bank', '1000.00', '2000000.00'], ['KE', 'KES', 'mobile_money', '150.00', '100000.00'], ['UG', 'UGX', 'mobile_money', '5500', '5000000'], ['CM', 'XAF', 'mobile_money', '100', '1000000']]
+      ...[['GH', 'GHS', 'mobile_money', '20.00', '10000.00'], ['NG', 'NGN', 'bank', '1000.00', '2000000.00'], ['KE', 'KES', 'mobile_money', '150.00', '100000.00'], ['UG', 'UGX', 'mobile_money', '5500', '5000000'], ['CM', 'XAF', 'mobile_money', '100', '1000000'], ['RW', 'RWF', 'mobile_money', '100', '10000000'], ['GM', 'GMD', 'mobile_money', '10.00', '50000.00'], ['CI', 'XOF', 'mobile_money', '100', '2000000']]
         .filter(([country]) => !state.payoutCountries || state.payoutCountries.includes(country))
         .map(([country, currency, method, min, max]) => ({ direction: 'payout', country, currency, method, decimals: 2, min_amount: min, max_amount: max })),
       { direction: 'collection', country: 'GH', currency: 'GHS', method: 'mobile_money', decimals: 2, min_amount: '1.00', max_amount: '5000.00' },

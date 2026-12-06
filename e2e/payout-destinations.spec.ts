@@ -70,5 +70,5 @@ test('a tenant with no payout markets sees why, and no form', async ({ page, req
 test('if the markets cannot be loaded, every built-in country is offered', async ({ page }) => {
   await page.route('**/tenant/markets', (route) => route.fulfill({ status: 404, json: { error: { code: 'NOT_FOUND', message: 'not found' } } }));
   await openPayoutFrom(page, '/dashboard');
-  expect(await destinations(page)).toEqual(['Ghana', 'Nigeria', 'Kenya', 'Uganda', 'Cameroon']);
+  expect(await destinations(page)).toEqual(['Ghana', 'Nigeria', 'Kenya', 'Uganda', 'Rwanda', 'Gambia', "Côte d'Ivoire", 'Cameroon']);
 });

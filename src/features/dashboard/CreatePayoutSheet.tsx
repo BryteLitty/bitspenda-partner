@@ -54,6 +54,7 @@ import {
 } from '@/features/send/hooks/usePayoutDraft';
 import {
   formatTime,
+  toPayoutAccountNumber,
   validatePayoutDetails,
 } from '@/features/send/utils';
 import { PayoutStatusDisplay, NoInvoiceDisplay } from '@/features/send/components/PayoutStatus';
@@ -449,7 +450,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
       const payoutResult = await pay(quote.quote_id, {
         beneficiary: {
           type: selectedCountry.paymentType,
-          account_number: accountNumber,
+          account_number: toPayoutAccountNumber(selectedCountry, accountNumber),
           account_name: selectedCountry.requiresAccountName ? accountName : resolvedName || undefined,
           bank_code: selectedCountry.code === 'NG' ? bankCode : undefined,
           country: selectedCountry.code,
@@ -767,7 +768,7 @@ function FormStep({
               if (isValidAmountInput(e.target.value)) setAmount(e.target.value);
             }}
             onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
-            className="pl-10"
+            className={selectedCountry.currencySymbol.length > 1 ? 'pl-14' : 'pl-10'}
           />
         </div>
         <p className="text-xs text-muted-foreground">
