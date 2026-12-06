@@ -244,7 +244,9 @@ export function Layout({ children }: LayoutProps) {
         <div className={cn('flex h-14 items-center border-b', collapsed ? 'justify-center px-2' : 'px-4')}>
           <Brand collapsed={collapsed} />
         </div>
-        <nav className="flex-1 overflow-y-auto px-2 py-4">
+        {/* The active pill keeps clear of the rounded rim: under an overlay's scrim the sidebar's
+            glass edge fades, and a pill running up to it reads as spilling out of the sidebar. */}
+        <nav className={cn('flex-1 overflow-y-auto py-4', collapsed ? 'px-2' : 'px-4')}>
           <NavLinks pathname={location.pathname} collapsed={collapsed} />
         </nav>
         <div className="border-t p-2">
