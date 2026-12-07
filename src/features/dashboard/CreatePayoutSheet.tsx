@@ -67,6 +67,18 @@ interface Props {
   onSuccess: () => void;
 }
 
+/** Whether the form asks for a typed recipient name: always where there is no name lookup, and
+ * as a fallback when the lookup could not confirm one (the engine needs a name for a bank payout). */
+function asksForName(country: Country, lookup: NameLookup): boolean {
+  return country.requiresAccountName || lookup.status === 'not_found' || lookup.status === 'unavailable';
+}
+
+/** The recipient name sent with the payout and shown on the confirm step. */
+function recipientNameFor(country: Country, lookup: NameLookup, typed: string): string {
+  if (lookup.status === 'found') return lookup.name;
+  return asksForName(country, lookup) ? typed.trim() : '';
+}
+
 export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
   // Draft management
   const { loadDraft, clearDraft, saveDraftIfChanged } = usePayoutDraft();
@@ -119,7 +131,10 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
   const selectedBank = banks.find((b) => b.code === bankCode);
   // The account holder's name, looked up for Nigeria bank and Ghana mobile money recipients.
   const nameLookup = useNameLookup(open, selectedCountry, accountNumber, bankCode, network);
-  const resolvedName = nameLookup.status === 'found' ? nameLookup.name : '';
+  // A typed name: always for countries without a lookup, and as a fallback when the lookup
+  // could not confirm a name (the engine needs one for a bank payout).
+  const askForName = asksForName(selectedCountry, nameLookup);
+  const recipientName = recipientNameFor(selectedCountry, nameLookup, accountName);
   const filteredBanks = bankSearch
     ? banks.filter((b) => b.name.toLowerCase().includes(bankSearch.toLowerCase()))
     : banks;
@@ -400,6 +415,11 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
       setError(validationError);
       return;
     }
+    // The name lookup could not confirm the account holder: the typed name stands in for it.
+    if (askForName && !selectedCountry.requiresAccountName && !accountName.trim()) {
+      setError("Enter the recipient's name as registered on the account");
+      return;
+    }
 
     setLoading(true);
     setError('');
@@ -451,7 +471,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
         beneficiary: {
           type: selectedCountry.paymentType,
           account_number: toPayoutAccountNumber(selectedCountry, accountNumber),
-          account_name: selectedCountry.requiresAccountName ? accountName : resolvedName || undefined,
+          account_name: selectedCountry.requiresAccountName ? accountName : recipientName || undefined,
           bank_code: selectedCountry.code === 'NG' ? bankCode : undefined,
           country: selectedCountry.code,
           network: selectedCountry.paymentType === 'mobile_money' ? (selectedCountry.network || network) : undefined,
@@ -665,6 +685,7 @@ function FormStep({
   loading,
   handleGetQuote,
 }: FormStepProps) {
+  const askForName = asksForName(selectedCountry, nameLookup);
   return (
     <div className="space-y-4">
       {/* Pay from: which wallet funds the payout. Shown once the tenant has stablecoin wallets. */}
@@ -905,7 +926,7 @@ function FormStep({
       </div>
 
       {/* Account Name */}
-      {selectedCountry.requiresAccountName && (
+      {askForName && (
         <div className="space-y-2">
           <Label htmlFor="payout-name">Recipient Name</Label>
           <Input
@@ -988,6 +1009,7 @@ function ConfirmStep({
   handleBack,
   handleConfirm,
 }: ConfirmStepProps) {
+  const recipientName = recipientNameFor(selectedCountry, nameLookup, accountName);
   return (
     <div className="space-y-4">
       <div className="text-center p-4 bg-muted/50 rounded-lg">
@@ -1017,7 +1039,7 @@ function ConfirmStep({
         <Row label={selectedCountry.paymentType === 'bank' ? 'Account' : 'Phone'} value={accountNumber} />
         {selectedCountry.requiresAccountName && <Row label="Name" value={accountName} />}
         {!selectedCountry.requiresAccountName && nameLookup.status !== 'none' && (
-          <Row label="Name" value={nameLookup.status === 'found' ? nameLookup.name : nameLookup.status === 'checking' ? 'Checking…' : nameLookup.status === 'unavailable' ? 'Name check unavailable' : 'Not confirmed'} />
+          <Row label="Name" value={recipientName || (nameLookup.status === 'checking' ? 'Checking…' : nameLookup.status === 'unavailable' ? 'Name check unavailable' : 'Not confirmed')} />
         )}
         {selectedBank && <Row label="Bank" value={selectedBank.name} />}
         {selectedCountry.paymentType === 'mobile_money' && (

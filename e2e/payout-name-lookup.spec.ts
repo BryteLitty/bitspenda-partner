@@ -60,22 +60,44 @@ test('Nigeria: the name is looked up once the number and bank are complete, show
   expect(await sent(request, 'GET', '/v1/banks/resolve')).toHaveLength(1);
 });
 
-test('Nigeria: an account the provider cannot resolve says so, and the user can still check the number', async ({ page }) => {
+test('Nigeria: an account the provider cannot resolve says so, asks for the name, and sends the typed one', async ({ page, request }) => {
   await page.route('**/v1/banks/resolve?*', (route) => route.fulfill({ status: 422, json: { error: { code: 'UNPROCESSABLE', message: 'could not resolve account name' } } }));
   await openPayout(page);
   await nigeriaRecipient(page, '0000000000');
   await expect(page.locator('#payout-account-name')).toHaveText("We couldn't confirm the name for this account. Check the number.");
-  await expect(page.getByRole('button', { name: 'Get Quote' })).toBeEnabled();
+
+  // No name typed: no quote.
+  await page.getByRole('button', { name: 'Get Quote' }).click();
+  await expect(page.getByText("Enter the recipient's name as registered on the account")).toBeVisible();
+  expect(await sent(request, 'POST', '/tenant/payouts/quotes')).toHaveLength(0);
+
+  await page.getByLabel('Recipient Name').fill('Ada Obi');
+  await page.getByRole('button', { name: 'Get Quote' }).click();
+  await expect(page.getByRole('heading', { name: 'Confirm Payout' })).toBeVisible();
+  await expect(page.getByText('Ada Obi')).toBeVisible();
+  await page.getByRole('button', { name: 'Generate Invoice' }).click();
+  await answerStepUp(page);
+  await expect.poll(async () => (await sent(request, 'POST', '/tenant/payouts/qt_new/initialize')).length).toBe(1);
+  const [init] = await sent(request, 'POST', '/tenant/payouts/qt_new/initialize');
+  expect((init.body?.beneficiary as Record<string, unknown>).account_name).toBe('Ada Obi');
 });
 
-test('Nigeria: when the name check is down, the payout can still go ahead', async ({ page }) => {
+test('Nigeria: when the name check is down, the typed name is used and the payout can go ahead', async ({ page }) => {
   await page.route('**/v1/banks/resolve?*', (route) => route.fulfill({ status: 503, json: { error: { code: 'SERVICE_UNAVAILABLE', message: 'unavailable' } } }));
   await openPayout(page);
   await nigeriaRecipient(page, '0123456789');
   await expect(page.locator('#payout-account-name')).toHaveText('Name check unavailable. You can still continue.');
+  await page.getByLabel('Recipient Name').fill('Ada Obi');
   await page.getByRole('button', { name: 'Get Quote' }).click();
   await expect(page.getByRole('heading', { name: 'Confirm Payout' })).toBeVisible();
-  await expect(page.getByText('Name check unavailable')).toBeVisible();
+  await expect(page.getByText('Ada Obi')).toBeVisible();
+});
+
+test('a looked-up name needs no typed name', async ({ page }) => {
+  await openPayout(page);
+  await nigeriaRecipient(page, '0123456789');
+  await expect(page.locator('#payout-account-name')).toHaveText('TEST ACCOUNT HOLDER');
+  await expect(page.getByLabel('Recipient Name')).toHaveCount(0);
 });
 
 test('Ghana mobile money: the name is looked up for a complete number', async ({ page, request }) => {
