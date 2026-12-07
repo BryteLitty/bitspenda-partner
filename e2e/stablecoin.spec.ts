@@ -239,7 +239,11 @@ test('payout: Lightning stays the default and is unchanged when a balance exists
   await page.getByRole('button', { name: 'Generate Invoice' }).click();
   await expect(page.getByText('Pay Lightning Invoice')).toBeVisible();
   const [quote] = await requestsTo(request, 'POST', '/tenant/payouts/quotes');
-  expect(quote.body).toEqual({ from_asset: 'BTC', to_currency: 'GHS', country: 'GH', source: 'onchain', chain: 'lightning', settlement_amount: '100', settlement_currency: 'GHS' });
+  const { beneficiary, ...terms } = quote.body;
+  expect(terms).toEqual({ from_asset: 'BTC', to_currency: 'GHS', country: 'GH', source: 'onchain', chain: 'lightning', settlement_amount: '100', settlement_currency: 'GHS' });
+  // The recipient goes with the quote, so the quote is listed by name before it is confirmed.
+  expect(beneficiary).toMatchObject({ type: 'mobile_money', country: 'GH' });
+  expect(beneficiary.account_number).toBeTruthy();
   expect(await requestsTo(request, 'POST', '/tenant/payouts/qt_new/pay-from-balance')).toHaveLength(0);
 });
 

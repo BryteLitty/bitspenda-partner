@@ -25,6 +25,7 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import {
   Loader2,
   Clock,
+  RefreshCw,
   AlertCircle,
   Search,
   ChevronDown,
@@ -36,7 +37,7 @@ import * as marketsApi from '@/api/markets';
 import { payoutCountries } from '@/features/send/markets';
 import { useNameLookup, type NameLookup } from '@/features/send/hooks/useNameLookup';
 import { getErrorMessage } from '@/api/client';
-import type { Payout, Bank } from '@/types/payout';
+import type { Payout, Bank, InitializePayoutRequest } from '@/types/payout';
 import type { StablecoinBalance } from '@/types/stablecoin';
 import { cn } from '@/lib/utils';
 import { formatUsd, formatCurrency, formatSats, formatNumber, isValidAmountInput } from '@/lib/format';
@@ -290,7 +291,6 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
     const updateTimer = () => {
       const remaining = Math.max(0, Math.floor((new Date(quote.expires_at!).getTime() - Date.now()) / 1000));
       setTimeLeft(remaining);
-      if (remaining <= 0) setError('Quote has expired. Please go back and get a new quote.');
     };
 
     updateTimer();
@@ -409,6 +409,17 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
     setError('');
   };
 
+  // The recipient as entered. It goes with the quote too, so the payout is listed with the
+  // recipient's name before it is confirmed.
+  const beneficiary = (): InitializePayoutRequest['beneficiary'] => ({
+    type: selectedCountry.paymentType,
+    account_number: toPayoutAccountNumber(selectedCountry, accountNumber),
+    account_name: selectedCountry.requiresAccountName ? accountName : recipientName || undefined,
+    bank_code: selectedCountry.code === 'NG' ? bankCode : undefined,
+    country: selectedCountry.code,
+    network: selectedCountry.paymentType === 'mobile_money' ? (selectedCountry.network || network) : undefined,
+  });
+
   const handleGetQuote = async () => {
     const validationError = validatePayoutDetails(amount, accountNumber, accountName, bankCode, network, selectedCountry);
     if (validationError) {
@@ -435,6 +446,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
               settlement_amount: amount,
               settlement_currency: selectedCountry.currency,
               funding: 'balance',
+              beneficiary: beneficiary(),
             }
           : {
               from_asset: 'BTC',
@@ -444,6 +456,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
               chain: 'lightning',
               settlement_amount: amount,
               settlement_currency: selectedCountry.currency,
+              beneficiary: beneficiary(),
             },
       );
       setTimeLeft(null);
@@ -457,26 +470,15 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
   };
 
   const handleConfirm = async () => {
-    if (!quote || timeLeft === 0) {
-      setError('Quote has expired. Please go back and get a new quote.');
-      return;
-    }
+    // An expired quote is refreshed from the confirm step instead (Get new quote).
+    if (!quote || timeLeft === 0) return;
 
     setLoading(true);
     setError('');
 
     try {
       const pay = fundingAsset ? payoutsApi.payFromBalance : payoutsApi.initializePayout;
-      const payoutResult = await pay(quote.quote_id, {
-        beneficiary: {
-          type: selectedCountry.paymentType,
-          account_number: toPayoutAccountNumber(selectedCountry, accountNumber),
-          account_name: selectedCountry.requiresAccountName ? accountName : recipientName || undefined,
-          bank_code: selectedCountry.code === 'NG' ? bankCode : undefined,
-          country: selectedCountry.code,
-          network: selectedCountry.paymentType === 'mobile_money' ? (selectedCountry.network || network) : undefined,
-        },
-      });
+      const payoutResult = await pay(quote.quote_id, { beneficiary: beneficiary() });
       setResult(payoutResult);
       setStep('receipt');
     } catch (err) {
@@ -595,6 +597,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
               timeLeft={timeLeft}
               handleBack={handleBack}
               handleConfirm={handleConfirm}
+              handleRefreshQuote={handleGetQuote}
             />
           )}
 
@@ -992,6 +995,8 @@ interface ConfirmStepProps {
   timeLeft: number | null;
   handleBack: () => void;
   handleConfirm: () => void;
+  /** Gets a fresh quote for the same details, staying on this step. */
+  handleRefreshQuote: () => void;
 }
 
 function ConfirmStep({
@@ -1008,10 +1013,18 @@ function ConfirmStep({
   timeLeft,
   handleBack,
   handleConfirm,
+  handleRefreshQuote,
 }: ConfirmStepProps) {
   const recipientName = recipientNameFor(selectedCountry, nameLookup, accountName);
+  const expired = timeLeft === 0;
   return (
     <div className="space-y-4">
+      {expired && (
+        <div role="status" className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 p-3 text-sm text-muted-foreground">
+          <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>This quote has expired because rates move. Get a new quote to see the current amount before you pay.</span>
+        </div>
+      )}
       <div className="text-center p-4 bg-muted/50 rounded-lg">
         <div className="text-2xl font-bold">
           {formatCurrency(quote.settlement_amount, selectedCountry.currency)}
@@ -1051,14 +1064,17 @@ function ConfirmStep({
         <Button type="button" variant="outline" onClick={handleBack} disabled={loading} className="flex-1">
           Back
         </Button>
-        <Button type="button" onClick={handleConfirm} disabled={loading || timeLeft === 0} className="flex-1">
+        <Button type="button" onClick={expired ? handleRefreshQuote : handleConfirm} disabled={loading} className="flex-1">
           {loading ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Processing...
+              {expired ? 'Getting quote...' : 'Processing...'}
             </>
-          ) : timeLeft === 0 ? (
-            'Quote Expired'
+          ) : expired ? (
+            <>
+              <RefreshCw className="mr-2 h-4 w-4" aria-hidden />
+              Get new quote
+            </>
           ) : fundingAsset ? (
             'Pay from balance'
           ) : (

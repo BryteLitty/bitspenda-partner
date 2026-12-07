@@ -98,6 +98,8 @@ export interface CreateQuoteRequest {
   settlement_currency: string;
   /** "balance" for a USDT or USDC quote paid from the tenant's stablecoin balance. */
   funding?: 'balance';
+  /** The recipient, saved on the quote so it is listed by name before it is confirmed. */
+  beneficiary?: InitializePayoutRequest['beneficiary'];
 }
 
 export interface InitializePayoutRequest {
