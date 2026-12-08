@@ -6,6 +6,8 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { CopyButton } from '@/components/shared/CopyButton';
 import type { Payout } from '@/types/payout';
 import { formatUsd, formatCurrency, formatDateTime, formatSats, formatNumber, humanizeEnum } from '@/lib/format';
+import { formatStablecoin } from '@/lib/stablecoin';
+import { depositChainLabel, depositCreditLabel } from '@/lib/deposit-payout';
 
 interface PayoutDetailModalProps {
   payout: Payout;
@@ -56,6 +58,8 @@ function InvoiceDisplay({ invoice }: { invoice: string }) {
 
 export function PayoutDetailModal({ payout, onClose }: PayoutDetailModalProps) {
   const reference = payout.tenant_reference || payout.reference;
+  const deposit = payout.funding === 'deposit';
+  const credit = payout.deposit_credit;
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
@@ -69,6 +73,12 @@ export function PayoutDetailModal({ payout, onClose }: PayoutDetailModalProps) {
             <p className="num font-heading text-3xl font-semibold tracking-tight">{formatUsd(payout.usd_amount ?? payout.amount)}</p>
             <p className="num text-sm text-muted-foreground">{formatCurrency(payout.settlement_amount, payout.to_currency)} to recipient</p>
           </div>
+
+          {payout.status === 'expired' && deposit && (
+            <p role="note" className="mb-5 rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+              This payout expired before its deposit arrived, so nothing was sent to the recipient. Any amount received is credited back to your {payout.from_asset} balance automatically after a check, which can take up to about an hour.
+            </p>
+          )}
 
           {payout.error_message && (
             <div role="alert" className="mb-5 flex gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
@@ -97,6 +107,23 @@ export function PayoutDetailModal({ payout, onClose }: PayoutDetailModalProps) {
               <DetailRow label="Account" value={payout.beneficiary.account_number} copyable />
               <DetailRow label="Bank code" value={payout.beneficiary.bank_code} />
               <DetailRow label="Network" value={payout.beneficiary.network} />
+            </Section>
+          )}
+
+          {deposit && (
+            <Section title="On-chain deposit">
+              <DetailRow label="Amount to send" value={payout.amount_to_send ? `${payout.amount_to_send} ${payout.from_asset}` : null} />
+              <DetailRow label="Network" value={payout.deposit_chain ? depositChainLabel(payout.deposit_chain) : null} />
+              <DetailRow label="Deposit address" value={payout.deposit_address} copyable mono />
+              <DetailRow label="Deposit window closes" value={payout.deposit_expires_at ? formatDateTime(payout.deposit_expires_at) : null} />
+            </Section>
+          )}
+
+          {credit && (
+            <Section title="Credited to your balance">
+              <DetailRow label="Status" value={depositCreditLabel(credit)} />
+              <DetailRow label="Amount" value={formatStablecoin(credit.amount, credit.asset)} />
+              <DetailRow label="Credited" value={formatDateTime(credit.created_at)} />
             </Section>
           )}
 

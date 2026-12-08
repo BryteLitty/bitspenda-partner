@@ -9,6 +9,7 @@ export const MOCK_CREDENTIALS = { email: 'admin@example.test', password: 'mock-o
 export const MOCK_SECOND_CREDENTIALS = { email: 'second-admin@example.test', password: 'mock-only-password-2' }; // ae:allow-secret (fictional mock-only value)
 
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 
 function seeded(seed) {
   let s = seed;
@@ -97,6 +98,43 @@ export function buildFixtures(state) {
     url: `http://localhost/pay/test${i}`,
     created_at: iso(now - i * 3 * DAY),
   }));
+
+  // Deposit-funded USDT payouts (fictional), listed only when a test asks for them so the
+  // default payout count stays as other specs expect.
+  if (state.seedDepositPayouts && !empty) {
+    const depositBase = {
+      from_asset: 'USDT', to_currency: 'GHS', country: 'GH', source: 'onchain', chain: 'tron', funding: 'deposit',
+      amount: '8.123457', amount_to_send: '8.123457', usd_amount: '8.06', settlement_amount: '100.00', fees: '0.080430',
+      total_amount: '8.123457', customer_rate: '12.3100', exchange_rate: { rate: '12.4' },
+      deposit_address: 'TMockPayoutDeposit00000000000000001', deposit_chain: 'tron',
+      beneficiary: { type: 'mobile_money', account_number: '0240000000', account_name: 'Test Recipient', network: 'MTN', country: 'GH' },
+    };
+    payouts.push(
+      {
+        ...depositBase, id: 'po_dep_expired', quote_id: 'qt_dep_expired', tenant_reference: 'ORD-DEP-EXPIRED', status: 'expired',
+        created_at: iso(now - 60_000), deposit_expires_at: iso(now - 30_000),
+        deposit_credit: { status: 'credited', kind: 'expired', asset: 'USDT', amount: '5.000000', created_at: iso(now - 20_000) },
+      },
+      {
+        ...depositBase, id: 'po_dep_reversed', quote_id: 'qt_dep_reversed', tenant_reference: 'ORD-DEP-REVERSED', status: 'completed',
+        created_at: iso(now - 120_000), completed_at: iso(now - 90_000), deposit_expires_at: iso(now - 100_000),
+        deposit_credit: { status: 'reversed', kind: 'late', asset: 'USDT', amount: '8.123457', created_at: iso(now - 95_000) },
+      },
+    );
+  }
+
+  // The account's daily limits (GET /tenant/limits). A test can replace limits and used via state.limits.
+  const limitsConfig = {
+    limits: { daily_amount_usd: '5000.00', per_transaction_usd: '1000.00', daily_count: 120 },
+    used: { amount_usd: '4879.50', count: 3 },
+    ...(state.limits || {}),
+  };
+  const centsLeft = (limit, used) => {
+    const toCents = (v) => BigInt(v.replace('.', ''));
+    const left = toCents(limit) - toCents(used);
+    const cents = left < 0n ? 0n : left;
+    return `${cents / 100n}.${String(cents % 100n).padStart(2, '0')}`;
+  };
 
   const completed = payouts.filter((p) => p.status === 'completed');
 
@@ -192,8 +230,16 @@ export function buildFixtures(state) {
     },
     // Stablecoin balance (USDT / USDC). Served only when state.stablecoins is on; otherwise 403.
     stablecoinBalances: [
-      { asset: 'USDT', available: '120.500000', reserved: '4.000000', decimals: 6, payout_enabled: !(state.payoutDisabled ?? []).includes('USDT') },
-      { asset: 'USDC', available: '0.000000', reserved: '0.000000', decimals: 6, payout_enabled: !(state.payoutDisabled ?? []).includes('USDC') },
+      { asset: 'USDT', available: '120.500000', reserved: '4.000000', decimals: 6, payout_enabled: !(state.payoutDisabled ?? []).includes('USDT'), deposit_payout_enabled: !(state.depositPayoutDisabled ?? []).includes('USDT') },
+      { asset: 'USDC', available: '0.000000', reserved: '0.000000', decimals: 6, payout_enabled: !(state.payoutDisabled ?? []).includes('USDC'), deposit_payout_enabled: !(state.depositPayoutDisabled ?? []).includes('USDC') },
+    ],
+    // Every movement of the stablecoin balances, newest first (GET /tenant/wallet/stablecoin-activity).
+    stablecoinActivity: [
+      { id: 'act_5', type: 'payout_refund_reversal', asset: 'USDT', direction: 'out', amount: '8.123457', description: 'USDT refund of payout po_dep_expired taken back', payout_id: 'po_dep_expired', created_at: iso(now - 2 * HOUR) },
+      { id: 'act_4', type: 'payout_refund_credit', asset: 'USDT', direction: 'in', amount: '8.123457', description: 'USDT credited from expired payout po_dep_expired', payout_id: 'po_dep_expired', created_at: iso(now - 5 * HOUR) },
+      { id: 'act_3', type: 'withdrawal_reserve', asset: 'USDT', direction: 'out', amount: '4.000000', description: 'USDT payout paid from the balance', payout_id: 'po_bal_1', created_at: iso(now - 8 * HOUR) },
+      { id: 'act_2', type: 'deposit_credit', asset: 'USDT', direction: 'in', amount: '99.500000', description: 'USDT deposit on trc20', payout_id: null, created_at: iso(now - DAY) },
+      { id: 'act_1', type: 'deposit_credit', asset: 'USDT', direction: 'in', amount: '25.000000', description: 'USDT deposit on trc20', payout_id: null, created_at: iso(now - 2 * DAY) },
     ],
     depositAddresses: [{ chain: 'trc20', address: 'TMockTronAddress0000000000000000001', assets: ['USDT'], created_at: iso(now - 3 * DAY) }],
     stablecoinDeposits: [
@@ -209,6 +255,21 @@ export function buildFixtures(state) {
       { reference: 'col-seed-1', status: 'succeeded', country: 'GH', currency: 'GHS', amount: '250.00', phone: '+233241234567', network: 'mtn', asset: 'USDT', rate: '0.079000', gross: '19.750000', fee: '0.197500', credited: '19.552500', created_at: iso(now - 2 * DAY), completed_at: iso(now - 2 * DAY + 60_000) },
     ],
     collectionPolls: {},
+    tenantLimits: {
+      window: '24h', source: state.limits ? 'tenant' : 'platform_default',
+      limits: limitsConfig.limits,
+      used: limitsConfig.used,
+      remaining: {
+        amount_usd: limitsConfig.limits.daily_amount_usd === null ? null : centsLeft(limitsConfig.limits.daily_amount_usd, limitsConfig.used.amount_usd),
+        count: limitsConfig.limits.daily_count === null ? null : Math.max(0, limitsConfig.limits.daily_count - limitsConfig.used.count),
+      },
+      as_of: iso(now),
+    },
+    // The 422 the API answers when a payout, withdrawal or Lightning payment would go over a limit.
+    limitExceeded: [422, { error: { code: 'LIMIT_EXCEEDED', message: 'daily payout limit reached: 5,000.00 USD per 24 hours, 120.50 USD left' } }],
+    // The last quote asked for, so initialize knows whether it is paid by a deposit.
+    lastQuote: null,
+    depositPayouts: 0,
     // Same reference + same details returns the same collection; other details answer 409.
     makeCollection(body) {
       const existing = this.collections.find((c) => c.reference === body?.reference);
@@ -273,6 +334,19 @@ export function buildFixtures(state) {
       const amount = Number(body?.settlement_amount || 0);
       const rate = rates[body?.country] || 12.4;
       const usd = amount / rate;
+      if (body?.funding === 'deposit') {
+        // The amount to send is fixed (fictional), to the coin's 6 decimals, as the API states it.
+        const quote = {
+          id: 'po_new', quote_id: 'qt_new', status: 'quote', from_asset: body.from_asset, to_currency: body?.to_currency || 'GHS',
+          amount: '8.123457', amount_to_send: '8.123457', total_amount: '8.123457', usd_amount: usd.toFixed(2),
+          settlement_amount: amount.toFixed(2), fees: '0.080430', customer_rate: '12.3100', exchange_rate: { rate: String(rate) },
+          country: body?.country || 'GH', source: 'onchain', chain: String(body.chain).toLowerCase(), funding: 'deposit',
+          expires_at: iso(Date.now() + 5 * 60_000), created_at: iso(Date.now()),
+        };
+        this.lastQuote = quote;
+        return quote;
+      }
+      this.lastQuote = null;
       return {
         id: 'po_new', quote_id: 'qt_new', status: 'quote', from_asset: body?.funding === 'balance' ? body.from_asset : 'BTC', to_currency: body?.to_currency || 'GHS',
         amount: usd.toFixed(2), usd_amount: usd.toFixed(2), settlement_amount: amount.toFixed(2), fees: (usd * 0.01).toFixed(2),
@@ -280,7 +354,24 @@ export function buildFixtures(state) {
         expires_at: iso(Date.now() + 5 * 60_000), created_at: iso(Date.now()),
       };
     },
+    // Initializing a deposit-funded quote: the payout waits for the deposit at an address that
+    // closes in 15 minutes. It is listed, so GET /tenant/payouts/:id answers while polling.
+    makeDepositPayout(quoteId, body) {
+      const quote = this.lastQuote;
+      this.depositPayouts += 1;
+      const tron = quote.chain === 'tron' || quote.chain === 'trc20';
+      const payout = {
+        ...quote,
+        id: `po_dep_${this.depositPayouts}`, quote_id: quoteId, status: 'awaiting_deposit', beneficiary: body?.beneficiary,
+        deposit_chain: tron ? 'tron' : 'bsc',
+        deposit_address: tron ? 'TMockPayoutDeposit00000000000000009' : '0xMockPayoutDeposit000000000000000000000009',
+        deposit_expires_at: iso(Date.now() + 15 * 60_000), initialized_at: iso(Date.now()), created_at: iso(Date.now()),
+      };
+      this.payouts.unshift(payout);
+      return payout;
+    },
     makeInitializedPayout(quoteId, body) {
+      if (this.lastQuote?.funding === 'deposit') return this.makeDepositPayout(quoteId, body);
       return {
         ...this.makeQuote({ settlement_amount: '100', country: body?.beneficiary?.country }),
         id: 'po_new', quote_id: quoteId, status: 'awaiting_payment', beneficiary: body?.beneficiary,

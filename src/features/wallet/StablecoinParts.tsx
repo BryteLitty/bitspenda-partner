@@ -11,12 +11,14 @@ import { TableContainer, Table, TableCaption, THead, TBody, Tr, Th, Td, RowActio
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { CopyButton } from '@/components/shared/CopyButton';
+import { LimitExceededAlert } from '@/components/shared/LimitExceededAlert';
 import { DetailRow, HashRow } from '@/features/transactions/TransactionDialogs';
 import * as stablecoinApi from '@/api/stablecoin';
+import { isLimitExceeded } from '@/api/limits';
 import { getErrorMessage } from '@/api/client';
 import type { DepositAddress, StablecoinBalance, StablecoinCollection, StablecoinWithdrawal } from '@/types/stablecoin';
 import { formatCurrency, formatDateTime, isValidAmountInput } from '@/lib/format';
-import { compareDecimals, formatStablecoin, ghanaPhone, isPositiveDecimal, networkLabel, networkOptions, networksForAsset } from '@/lib/stablecoin';
+import { activityLabel, compareDecimals, formatStablecoin, ghanaPhone, isPositiveDecimal, networkLabel, networkOptions, networksForAsset } from '@/lib/stablecoin';
 import { cn } from '@/lib/utils';
 import type { Stablecoins } from './useStablecoins';
 
@@ -207,6 +209,8 @@ function WithdrawDialog({ balance, networks, onClose, onSent }: { balance: Stabl
   const [step, setStep] = useState<'form' | 'confirm'>('form');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // A refusal by the account's limits, shown with its own heading.
+  const [limitError, setLimitError] = useState('');
   const [result, setResult] = useState<StablecoinWithdrawal | null>(null);
   // One reference per set of details: a retry of the same withdrawal reuses it, so a request
   // that timed out but went through is not sent twice. Changed details get a new reference.
@@ -232,11 +236,13 @@ function WithdrawDialog({ balance, networks, onClose, onSent }: { balance: Stabl
     if (submission.current?.key !== key) submission.current = { key, reference: newReference() };
     setLoading(true);
     setError('');
+    setLimitError('');
     try {
       setResult(await stablecoinApi.createStablecoinWithdrawal({ asset, chain, address: sendAddress, amount: sendAmount, reference: submission.current.reference }));
       onSent();
     } catch (err) {
-      setError(getErrorMessage(err));
+      if (isLimitExceeded(err)) setLimitError(getErrorMessage(err));
+      else setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -260,6 +266,7 @@ function WithdrawDialog({ balance, networks, onClose, onSent }: { balance: Stabl
           <>
             <DialogBody className="space-y-4">
               {error && <FormError message={error} />}
+              {limitError && <LimitExceededAlert message={limitError} />}
               <dl className="divide-y">
                 <DetailRow label="Amount" value={formatStablecoin(sendAmount, asset)} />
                 <DetailRow label="Network" value={networkLabel(chain)} />
@@ -276,7 +283,7 @@ function WithdrawDialog({ balance, networks, onClose, onSent }: { balance: Stabl
               </div>
             </DialogBody>
             <DialogFooter>
-              <Button variant="outline" onClick={() => { setError(''); setStep('form'); }} disabled={loading}>Back</Button>
+              <Button variant="outline" onClick={() => { setError(''); setLimitError(''); setStep('form'); }} disabled={loading}>Back</Button>
               <Button onClick={submit} disabled={loading}>{loading ? 'Sending…' : 'Confirm withdrawal'}</Button>
             </DialogFooter>
           </>
@@ -474,6 +481,7 @@ function CollectionDialog({ collection, onClose }: { collection: StablecoinColle
 export function StablecoinTabTriggers({ s }: { s: Stablecoins }) {
   return (
     <>
+      {s.activityOn && <TabsTrigger value="stablecoin-activity">Stablecoin activity</TabsTrigger>}
       <TabsTrigger value="stablecoin-deposits">Stablecoin deposits</TabsTrigger>
       <TabsTrigger value="stablecoin-withdrawals">Stablecoin withdrawals</TabsTrigger>
       {s.collectionsOn && <TabsTrigger value="stablecoin-collections">Collections</TabsTrigger>}
@@ -484,6 +492,53 @@ export function StablecoinTabTriggers({ s }: { s: Stablecoins }) {
 export function StablecoinTabPanels({ s }: { s: Stablecoins }) {
   return (
     <>
+    {s.activityOn && (
+      <TabsContent value="stablecoin-activity" className="m-0">
+        {s.activity.error ? (
+          <ErrorState message={s.activity.error} onRetry={s.activity.reload} />
+        ) : !s.activity.loading && s.activity.data?.length === 0 ? (
+          <EmptyState icon={<Inbox />} title="No stablecoin activity yet" description="Every change to your USDT and USDC balances will appear here." />
+        ) : (
+          <TableContainer className={cn(s.activity.refreshing && 'opacity-60')}>
+            <Table>
+              <TableCaption hidden>Stablecoin activity</TableCaption>
+              <THead>
+                <tr>
+                  <Th>What</Th>
+                  <Th numeric>Amount</Th>
+                  <Th numeric className="hidden md:table-cell">Date</Th>
+                </tr>
+              </THead>
+              <TBody>
+                {s.activity.loading ? (
+                  <TableSkeletonRows cols={3} rows={4} />
+                ) : (
+                  s.activity.data?.map((a) => (
+                    <Tr key={a.id} data-testid="stablecoin-activity-row">
+                      <Td>
+                        <span className="font-medium">{activityLabel(a)}</span>
+                        <p className="text-xs text-muted-foreground">
+                          {a.asset}
+                          {a.payout_id && <> · Payout <code className="font-mono" title={a.payout_id}>{a.payout_id.slice(0, 8)}</code></>}
+                          <span className="md:hidden"> · {formatDateTime(a.created_at)}</span>
+                        </p>
+                      </Td>
+                      <Td numeric className={cn('font-medium', a.direction === 'in' ? 'text-positive' : 'text-foreground')}>
+                        <span className="sr-only">{a.direction === 'in' ? 'In' : 'Out'} </span>
+                        <span aria-hidden="true">{a.direction === 'in' ? '+' : '−'}</span>
+                        {formatStablecoin(a.amount, a.asset)}
+                      </Td>
+                      <Td numeric className="hidden text-muted-foreground md:table-cell">{formatDateTime(a.created_at)}</Td>
+                    </Tr>
+                  ))
+                )}
+              </TBody>
+            </Table>
+          </TableContainer>
+        )}
+      </TabsContent>
+    )}
+
     <TabsContent value="stablecoin-deposits" className="m-0">
       {s.deposits.error ? (
         <ErrorState message={s.deposits.error} onRetry={s.deposits.reload} />

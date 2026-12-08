@@ -5,6 +5,7 @@ import type {
   DepositAddress,
   DepositAddressListResponse,
   StablecoinDeposit,
+  StablecoinActivity,
   StablecoinWithdrawal,
   CreateStablecoinWithdrawalRequest,
   StablecoinCollection,
@@ -36,6 +37,18 @@ export async function listDepositAddresses(): Promise<DepositAddressListResponse
 export async function createDepositAddress(chain: string): Promise<DepositAddress> {
   const response = await apiClient.post<DepositAddress>('/tenant/wallet/deposit-addresses', { chain });
   return response.data;
+}
+
+// Every movement of the stablecoin balances, newest first (limit at most 100). null when the API
+// has no such list yet (404), so the dashboard can hide the tab.
+export async function listStablecoinActivity(limit: number = 50): Promise<StablecoinActivity[] | null> {
+  try {
+    const response = await apiClient.get<{ activity: StablecoinActivity[] }>('/tenant/wallet/stablecoin-activity', { params: { limit } });
+    return response.data.activity ?? [];
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 404) return null;
+    throw err;
+  }
 }
 
 // Credited deposits, newest first (limit at most 100)

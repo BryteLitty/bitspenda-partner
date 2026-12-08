@@ -22,10 +22,12 @@ const TONES: Record<string, Tone> = {
   revoked: 'negative',
 
   awaiting_payment: 'warning',
+  awaiting_deposit: 'warning',
   pending: 'warning',
   open: 'warning',
   submitted: 'info',
   processing: 'info',
+  initiated: 'info',
   dispatching: 'info',
   in_review: 'info',
 
@@ -37,6 +39,7 @@ const TONES: Record<string, Tone> = {
 
 const LABELS: Record<string, string> = {
   awaiting_payment: 'Awaiting payment',
+  awaiting_deposit: 'Awaiting deposit',
   submitted: 'In review',
 };
 

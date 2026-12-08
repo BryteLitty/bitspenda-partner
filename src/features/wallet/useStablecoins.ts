@@ -8,7 +8,7 @@ const LIST_LIMIT = 50;
 
 /**
  * The stablecoin side of the wallet (USDT / USDC): balances, deposit addresses, deposits,
- * withdrawals and collections, plus which of its dialogs is open. `enabled` stays false, and
+ * every balance movement (activity), withdrawals and collections, plus which of its dialogs is open. `enabled` stays false, and
  * nothing else is requested, while the API answers 403 (stablecoins not enabled) or 404.
  */
 export function useStablecoins() {
@@ -28,6 +28,8 @@ export function useStablecoins() {
 
   const addresses = useAsync(() => (enabled ? stablecoinApi.listDepositAddresses() : Promise.resolve(null)), `stablecoin-addresses:${enabled}`);
   const deposits = useAsync(() => (enabled ? stablecoinApi.listStablecoinDeposits(LIST_LIMIT) : Promise.resolve([])), `stablecoin-deposits:${enabled}`);
+  // null: the API has no activity list yet (404), so the tab is not shown.
+  const activity = useAsync(() => (enabled ? stablecoinApi.listStablecoinActivity(LIST_LIMIT) : Promise.resolve(null)), `stablecoin-activity:${enabled}`);
   const withdrawals = useAsync(() => (enabled ? stablecoinApi.listStablecoinWithdrawals(LIST_LIMIT) : Promise.resolve([])), `stablecoin-withdrawals:${enabled}`);
   // null: the collection routes answer 404, so collections are switched off on this platform.
   const collections = useAsync(
@@ -44,6 +46,7 @@ export function useStablecoins() {
     balances.reload();
     addresses.reload();
     deposits.reload();
+    activity.reload();
     withdrawals.reload();
     collections.reload();
   };
@@ -57,10 +60,12 @@ export function useStablecoins() {
     addresses,
     networks: addresses.data?.networks ?? STABLECOIN_NETWORKS,
     deposits,
+    activity,
+    activityOn: enabled && activity.data !== null && activity.data !== undefined,
     withdrawals,
     collections,
     collectionsOn: enabled && collections.data !== null && collections.data !== undefined,
-    refreshing: balances.refreshing || deposits.refreshing || withdrawals.refreshing || collections.refreshing,
+    refreshing: balances.refreshing || deposits.refreshing || activity.refreshing || withdrawals.refreshing || collections.refreshing,
     reload,
     dialog,
     setDialog,

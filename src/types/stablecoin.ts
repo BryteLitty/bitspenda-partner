@@ -9,6 +9,11 @@ export interface StablecoinBalance {
   decimals: number;
   /** Whether the platform lets this tenant pay payouts from this balance. Absent from older APIs. */
   payout_enabled?: boolean;
+  /**
+   * Whether the platform lets this tenant pay payouts funded by an on-chain deposit of this coin
+   * ("Pay on-chain"), without a balance. Absent from older APIs.
+   */
+  deposit_payout_enabled?: boolean;
 }
 
 export interface DepositAddress {
@@ -95,4 +100,19 @@ export interface CreateCollectionRequest {
   network: string;
   /** Unique per collection; the same reference with the same details asks the customer nothing new. */
   reference: string;
+}
+
+/** One movement of a stablecoin balance, from the ledger (GET /tenant/wallet/stablecoin-activity). */
+export interface StablecoinActivity {
+  id: string;
+  /** The ledger entry type: deposit_credit, collection_credit, withdrawal_reserve, payout_refund_credit, ... */
+  type: string;
+  asset: string;
+  direction: 'in' | 'out';
+  /** Decimal amount without a sign, e.g. "8.123457". */
+  amount: string;
+  description: string;
+  /** The payout the movement belongs to (a refund credited or taken back), if any. */
+  payout_id: string | null;
+  created_at: string;
 }

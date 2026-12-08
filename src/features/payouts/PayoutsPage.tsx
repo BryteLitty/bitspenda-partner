@@ -19,6 +19,8 @@ import type { Payout } from '@/types/payout';
 import type { Invoice, Payment } from '@/types/wallet';
 import { formatUsd, formatSats, formatCurrency, formatDateTime, formatNumber, satsToUsd } from '@/lib/format';
 import { statusLabel } from '@/lib/status';
+import { formatStablecoin } from '@/lib/stablecoin';
+import { depositCreditLabel } from '@/lib/deposit-payout';
 import { cn } from '@/lib/utils';
 import { csvFilename, toCsv } from '@/lib/csv';
 import { TRANSACTION_COLUMNS, type TransactionRow } from '@/lib/transaction-csv';
@@ -89,7 +91,11 @@ export function PayoutsPage() {
       ...data.payouts.map((p): Tx => ({
         id: p.id, type: 'payout', status: p.status, original: p, createdAt: p.created_at,
         reference: p.tenant_reference || p.reference || p.quote_id.slice(0, 12),
-        details: `${p.country} · ${formatCurrency(p.settlement_amount, p.to_currency)}`,
+        details: [
+          p.country,
+          formatCurrency(p.settlement_amount, p.to_currency),
+          ...(p.deposit_credit ? [`${depositCreditLabel(p.deposit_credit)}: ${formatStablecoin(p.deposit_credit.amount, p.deposit_credit.asset)}`] : []),
+        ].join(' · '),
         amount: formatUsd(p.usd_amount ?? p.amount),
       })),
       ...data.invoices.map((inv): Tx => ({
@@ -273,7 +279,7 @@ export function PayoutsPage() {
                                   <RowAction onClick={() => setSelected(t)} className="block max-w-[16rem] truncate font-medium" aria-label={`View ${meta.label.toLowerCase()} ${t.reference}`}>
                                     {t.reference}
                                   </RowAction>
-                                  {t.details && <p className="num max-w-[16rem] truncate text-xs text-muted-foreground">{t.details}</p>}
+                                  {t.details && <p className="num max-w-[16rem] truncate text-xs text-muted-foreground" title={t.details}>{t.details}</p>}
                                   <p className="text-xs text-muted-foreground md:hidden">{meta.label}</p>
                                 </div>
                               </div>

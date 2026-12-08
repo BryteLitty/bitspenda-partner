@@ -29,6 +29,7 @@ import { cn } from '@/lib/utils';
 import { CreatePayoutSheet } from './CreatePayoutSheet';
 import { CoinIcon, type CoinKind } from '@/components/brand/CoinIcon';
 import { PayoutDetailModal } from './PayoutDetailModal';
+import { DailyLimitsCard } from './DailyLimitsCard';
 import { OptionDialog, ReceiveDialog, SendDialog, type WalletOption } from '@/features/wallet/WalletDialogs';
 import { StablecoinDialogs } from '@/features/wallet/StablecoinParts';
 import { useStablecoins } from '@/features/wallet/useStablecoins';
@@ -136,9 +137,12 @@ export function DashboardPage() {
   const { data, error, loading, refreshing, reload } = useAsync(loadDashboard, 'dashboard');
   // The USDT / USDC deposit, withdrawal and collection dialogs, shared with the Wallet page.
   const stable = useStablecoins();
+  // Bumped to reload the daily limits card along with the rest of the page.
+  const [limitsVersion, setLimitsVersion] = useState(0);
   const reloadAll = () => {
     reload();
     stable.reloadBalances();
+    setLimitsVersion((v) => v + 1);
   };
 
   const derived = useMemo(() => {
@@ -340,6 +344,8 @@ export function DashboardPage() {
               </div>
             </Link>
           </section>
+
+          <DailyLimitsCard version={limitsVersion} />
 
           <section aria-label="Last 7 days" className="grid gap-4 lg:grid-cols-2">
             <ChartCard

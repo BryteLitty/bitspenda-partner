@@ -186,8 +186,8 @@ test('payout: paying from the USDT wallet quotes with funding "balance" and subm
   await page.goto('/dashboard');
   await openPayout(page);
   const payWith = page.getByRole('radiogroup', { name: 'Pay from' });
-  // Every wallet is listed; one with no funds can't be picked (USDC is empty in the fixtures).
-  await expect(payWith.getByRole('radio')).toHaveCount(3);
+  // Every wallet is listed, then paying on-chain; a wallet with no funds can't be picked (USDC is empty in the fixtures).
+  await expect(payWith.getByRole('radio')).toHaveCount(4);
   await expect(payWith.getByRole('radio', { name: /^Bitcoin/ })).toHaveAttribute('aria-checked', 'true');
   await expect(payWith.getByRole('radio', { name: /USDC wallet/ })).toBeDisabled();
   await payWith.getByRole('radio', { name: /USDT wallet/ }).click();
@@ -215,17 +215,22 @@ test('payout: a wallet the platform has not allowed for payouts is not offered',
   await page.goto('/dashboard');
   await openPayout(page);
   const payWith = page.getByRole('radiogroup', { name: 'Pay from' });
-  await expect(payWith.getByRole('radio')).toHaveCount(2);
+  await expect(payWith.getByRole('radio')).toHaveCount(3);
   await expect(payWith.getByRole('radio', { name: /USDT wallet/ })).toHaveCount(0);
   await expect(payWith.getByRole('radio', { name: /USDC wallet/ })).toBeVisible();
 });
 
-test('payout: with no wallet allowed for payouts, the form is Lightning only', async ({ page, request }) => {
+test('payout: with no wallet allowed for payouts, Bitcoin and paying on-chain are offered', async ({ page, request }) => {
+  // Paying from a balance and paying by a deposit are separate switches on the API.
   await request.post(`${MOCK_API_URL}/__mock/state`, { data: { stablecoins: true, payoutDisabled: ['USDT', 'USDC'] } });
   await page.goto('/dashboard');
   await openPayout(page);
   await expect(page.getByLabel(/Amount \(GHS\)/)).toBeVisible();
-  await expect(page.getByRole('radiogroup', { name: 'Pay from' })).toHaveCount(0);
+  const payWith = page.getByRole('radiogroup', { name: 'Pay from' });
+  await expect(payWith.getByRole('radio')).toHaveCount(2);
+  await expect(payWith.getByRole('radio', { name: /^Bitcoin/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(payWith.getByRole('radio', { name: /^Pay on-chain/ })).toBeVisible();
+  await expect(payWith.getByRole('radio', { name: /^(USDT|USDC) wallet/ })).toHaveCount(0);
 });
 
 test('payout: Lightning stays the default and is unchanged when a balance exists', async ({ page, request }) => {
@@ -381,4 +386,30 @@ test('dashboard: settling checkout payments to fiat is a line on the balance car
   await expect(card.getByText('Checkout payments stay in bitcoin.')).toBeVisible();
   await card.getByRole('link', { name: 'Settle to fiat' }).click();
   await expect(page).toHaveURL(/\/checkout\/settings$/);
+});
+
+test('activity: every balance movement, a refund credited and taken back included, with its payout', async ({ page, request }) => {
+  await enableStablecoins(request);
+  await page.goto('/wallet');
+  await page.getByRole('tab', { name: 'Stablecoin activity' }).click();
+  const activity = page.getByRole('table', { name: 'Stablecoin activity' });
+  const rows = activity.getByTestId('stablecoin-activity-row');
+  await expect(rows).toHaveCount(5);
+  await expect(rows.nth(0)).toContainText('Refund reversed — payout completed');
+  await expect(rows.nth(0)).toContainText('Out −8.123457 USDT');
+  await expect(rows.nth(0)).toContainText('Payout po_dep_e');
+  await expect(rows.nth(1)).toContainText('Credited from expired payout');
+  await expect(rows.nth(1)).toContainText('In +8.123457 USDT');
+  await expect(rows.nth(2)).toContainText('Payout paid from balance');
+  await expect(rows.nth(2)).toContainText('Out −4.00 USDT');
+  await expect(rows.nth(3)).toContainText('Deposit');
+  await expect(rows.nth(3)).toContainText('In +99.50 USDT');
+});
+
+test('activity: an API without the list (404) shows no activity tab, and the rest of the wallet works', async ({ page, request }) => {
+  await enableStablecoins(request);
+  await request.post(`${MOCK_API_URL}/__mock/state`, { data: { activity: false } });
+  await page.goto('/wallet');
+  await expect(page.getByRole('tab', { name: 'Stablecoin deposits' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Stablecoin activity' })).toHaveCount(0);
 });

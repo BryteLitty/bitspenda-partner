@@ -86,3 +86,29 @@ export function ghanaPhone(input: string): string | null {
   const match = /^(?:\+233|0)(\d{9})$/.exec(digits);
   return match ? `+233${match[1]}` : null;
 }
+
+/**
+ * What a stablecoin balance movement was, as the wallet's activity list names it. `payout_id` tells
+ * a payout paid from the balance apart from a withdrawal: both are held the same way.
+ */
+export function activityLabel(entry: { type: string; payout_id?: string | null }): string {
+  const forPayout = !!entry.payout_id;
+  switch (entry.type) {
+    case 'deposit_credit':
+      return 'Deposit';
+    case 'collection_credit':
+      return 'Mobile money collection';
+    case 'withdrawal_reserve':
+      return forPayout ? 'Payout paid from balance' : 'Withdrawal';
+    case 'withdrawal_release':
+      return forPayout ? 'Payout returned to balance' : 'Withdrawal returned';
+    case 'payout_refund_credit':
+      return 'Credited from expired payout';
+    case 'payout_refund_reversal':
+      return 'Refund reversed — payout completed';
+    case 'adjustment':
+      return 'Adjustment';
+    default:
+      return entry.type ? entry.type.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : 'Balance change';
+  }
+}

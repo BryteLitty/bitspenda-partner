@@ -76,3 +76,16 @@ test('ghanaPhone: international form from local or international input', () => {
   assert.equal(ghanaPhone('024123456'), null);
   assert.equal(ghanaPhone(''), null);
 });
+
+test('activityLabel: names each balance movement, a payout hold as the payout', async () => {
+  const { activityLabel } = await import('./stablecoin.ts');
+  assert.equal(activityLabel({ type: 'deposit_credit' }), 'Deposit');
+  assert.equal(activityLabel({ type: 'payout_refund_credit', payout_id: 'po_1' }), 'Credited from expired payout');
+  assert.equal(activityLabel({ type: 'payout_refund_reversal', payout_id: 'po_1' }), 'Refund reversed — payout completed');
+  assert.equal(activityLabel({ type: 'withdrawal_reserve', payout_id: null }), 'Withdrawal');
+  assert.equal(activityLabel({ type: 'withdrawal_reserve', payout_id: 'po_2' }), 'Payout paid from balance');
+  assert.equal(activityLabel({ type: 'withdrawal_release', payout_id: 'po_2' }), 'Payout returned to balance');
+  assert.equal(activityLabel({ type: 'withdrawal_release' }), 'Withdrawal returned');
+  assert.equal(activityLabel({ type: 'something_new' }), 'Something new');
+  assert.equal(activityLabel({ type: '' }), 'Balance change');
+});

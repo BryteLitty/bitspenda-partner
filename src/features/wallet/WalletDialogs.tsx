@@ -6,7 +6,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogBody, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { CopyButton } from '@/components/shared/CopyButton';
+import { LimitExceededAlert } from '@/components/shared/LimitExceededAlert';
 import * as walletApi from '@/api/wallet';
+import { isLimitExceeded } from '@/api/limits';
 import { getErrorMessage } from '@/api/client';
 import type { Invoice, Payment } from '@/types/wallet';
 import { formatSats } from '@/lib/format';
@@ -118,6 +120,8 @@ export function SendDialog({ availableSats, onClose, onSent }: { availableSats: 
   const [amount, setAmount] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // A refusal by the account's limits, shown with its own heading.
+  const [limitError, setLimitError] = useState('');
   const [result, setResult] = useState<Payment | null>(null);
   // One reference per payment attempt, reused on retry, so the backend can spot a
   // duplicate if a timed-out request actually went through.
@@ -132,6 +136,7 @@ export function SendDialog({ availableSats, onClose, onSent }: { availableSats: 
     }
     setLoading(true);
     setError('');
+    setLimitError('');
     try {
       const payment =
         mode === 'invoice'
@@ -144,7 +149,8 @@ export function SendDialog({ availableSats, onClose, onSent }: { availableSats: 
         onSent();
       }
     } catch (err) {
-      setError(getErrorMessage(err));
+      if (isLimitExceeded(err)) setLimitError(getErrorMessage(err));
+      else setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -178,6 +184,7 @@ export function SendDialog({ availableSats, onClose, onSent }: { availableSats: 
           <form onSubmit={handleSubmit} className="contents">
             <DialogBody className="space-y-4">
               {error && <FormError message={error} />}
+              {limitError && <LimitExceededAlert message={limitError} />}
               <div role="radiogroup" aria-label="Pay with" className="grid grid-cols-2 gap-2 rounded-lg bg-glass-control p-1">
                 {([['invoice', 'Invoice', QrCode], ['address', 'Lightning address', Zap]] as const).map(([value, label, Icon]) => (
                   <button
