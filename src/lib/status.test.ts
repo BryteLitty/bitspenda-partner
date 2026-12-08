@@ -23,3 +23,10 @@ test('labels', () => {
   assert.equal(statusLabel('settlement_failed'), 'Settlement failed');
   assert.equal(statusLabel('submitted'), 'In review');
 });
+
+test('deposit-funded payout statuses read clearly', () => {
+  assert.equal(statusTone('awaiting_deposit'), 'warning');
+  assert.equal(statusLabel('awaiting_deposit'), 'Awaiting deposit');
+  assert.equal(statusTone('initiated'), 'info');
+  assert.equal(statusLabel('expired'), 'Expired');
+});

@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Send, RefreshCw, ArrowDownLeft, ArrowUpRight, BadgeCheck, ChevronRight, Wallet, TrendingUp, Receipt, Percent } from 'lucide-react';
+import { ArrowRight, Send, RefreshCw, ArrowDownLeft, ArrowUpRight, BadgeCheck, ChevronRight, Landmark, Smartphone } from 'lucide-react';
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { StatCard } from '@/components/ui/stat-card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { TableContainer, Table, TableCaption, THead, TBody, Tr, Th, Td, RowAction, TableSkeletonRows } from '@/components/ui/table';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -15,17 +15,24 @@ import { useAuthStore } from '@/stores/authStore';
 import { useAsync } from '@/hooks/useAsync';
 import * as payoutsApi from '@/api/payouts';
 import * as walletApi from '@/api/wallet';
+import * as stablecoinApi from '@/api/stablecoin';
+import { formatStablecoin, isPositiveDecimal } from '@/lib/stablecoin';
 import * as kybApi from '@/api/kyb';
+import * as checkoutApi from '@/api/checkout';
 import type { Payout } from '@/types/payout';
 import type { Invoice, Payment } from '@/types/wallet';
 import type { KYBStatus } from '@/types/kyb';
+import type { CheckoutSettings } from '@/types/checkout';
 import { formatUsd, formatSats, formatPercent, formatRelative, formatDate, satsToUsd, toNumber, formatNumber } from '@/lib/format';
 import { bucketByLocalDay } from '@/lib/time-buckets';
 import { cn } from '@/lib/utils';
 import { CreatePayoutSheet } from './CreatePayoutSheet';
-import { ActionTile } from '@/components/brand/ActionTile';
-import { CoinIcon } from '@/components/brand/CoinIcon';
+import { CoinIcon, type CoinKind } from '@/components/brand/CoinIcon';
 import { PayoutDetailModal } from './PayoutDetailModal';
+import { DailyLimitsCard } from './DailyLimitsCard';
+import { OptionDialog, ReceiveDialog, SendDialog, type WalletOption } from '@/features/wallet/WalletDialogs';
+import { StablecoinDialogs } from '@/features/wallet/StablecoinParts';
+import { useStablecoins } from '@/features/wallet/useStablecoins';
 
 type ActivityType = 'payout' | 'deposit' | 'wallet_payment';
 
@@ -47,7 +54,7 @@ const TYPE_META: Record<ActivityType, { label: string; icon: React.ReactNode }> 
 };
 
 async function loadDashboard() {
-  const [stats, payouts, balance, rate, invoices, payments, kyb] = await Promise.all([
+  const [stats, payouts, balance, rate, invoices, payments, kyb, stablecoins, checkout] = await Promise.all([
     payoutsApi.getPayoutStats(),
     payoutsApi.listPayouts({ page: 1, per_page: 100 }),
     walletApi.getBalance().catch(() => null),
@@ -55,6 +62,9 @@ async function loadDashboard() {
     walletApi.listInvoices(10, 0).catch(() => null),
     walletApi.listPayments(10, 0).catch(() => null),
     kybApi.getKYBStatus().catch(() => null),
+    // Empty while stablecoins are not enabled (the API answers 403).
+    stablecoinApi.getStablecoinBalances().catch(() => []),
+    checkoutApi.getCheckoutSettings().catch(() => null),
   ]);
   return {
     stats,
@@ -64,7 +74,37 @@ async function loadDashboard() {
     invoices: invoices?.data ?? [],
     payments: payments?.data ?? [],
     kybStatus: (kyb?.status ?? null) as KYBStatus | null,
+    stablecoins,
+    checkout,
   };
+}
+
+const COIN_KINDS: Record<string, CoinKind> = { USDT: 'usdt', USDC: 'usdc' };
+
+/** One line on what happens to checkout payments, with the way to change it. */
+function settlementLine(settings: CheckoutSettings | null): { text: string; action: string } {
+  if (!settings) return { text: 'Convert checkout payments to local currency automatically.', action: 'Set up' };
+  if (settings.settlement_mode === 'fiat') {
+    return { text: `Checkout payments settle to ${settings.fiat_currency || 'local currency'} automatically.`, action: 'Change' };
+  }
+  return { text: 'Checkout payments stay in bitcoin.', action: 'Settle to fiat' };
+}
+
+/** A label and value on one line, for the payouts summary card. */
+function SummaryRow({ label, value, hint, loading }: { label: string; value: string; hint?: string; loading: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-2.5 text-sm">
+      <span className="text-muted-foreground">{label}</span>
+      {loading ? (
+        <Skeleton className="h-4 w-16" />
+      ) : (
+        <span className="num text-right">
+          <span className="font-medium">{value}</span>
+          {hint && <span className="ml-1.5 text-xs text-muted-foreground">{hint}</span>}
+        </span>
+      )}
+    </div>
+  );
 }
 
 function KybBanner({ status }: { status: KYBStatus }) {
@@ -91,7 +131,19 @@ export function DashboardPage() {
   const admin = useAuthStore((s) => s.admin);
   const [showCreate, setShowCreate] = useState(false);
   const [selectedPayout, setSelectedPayout] = useState<Payout | null>(null);
+  // Send and Receive first ask what to send or receive; the pick opens the matching form.
+  const [chooser, setChooser] = useState<'send' | 'receive' | null>(null);
+  const [btcDialog, setBtcDialog] = useState<'send' | 'receive' | null>(null);
   const { data, error, loading, refreshing, reload } = useAsync(loadDashboard, 'dashboard');
+  // The USDT / USDC deposit, withdrawal and collection dialogs, shared with the Wallet page.
+  const stable = useStablecoins();
+  // Bumped to reload the daily limits card along with the rest of the page.
+  const [limitsVersion, setLimitsVersion] = useState(0);
+  const reloadAll = () => {
+    reload();
+    stable.reloadBalances();
+    setLimitsVersion((v) => v + 1);
+  };
 
   const derived = useMemo(() => {
     if (!data) return null;
@@ -146,7 +198,49 @@ export function DashboardPage() {
   }, [data]);
 
   const balanceUsd = data?.balance ? satsToUsd(data.balance.available_sats, data.btcUsd) : null;
+  // With stablecoins on, the balance card is the whole wallet: Bitcoin at the current rate plus
+  // USDT and USDC at $1 (display only), with the amount per coin underneath.
+  const stablecoins = data?.stablecoins ?? [];
+  const multiAsset = stablecoins.length > 0;
+  const totalUsd = (balanceUsd ?? 0) + stablecoins.reduce((sum, b) => sum + (toNumber(b.available) ?? 0), 0);
+  const breakdown = [
+    ...(data?.balance ? [formatSats(data.balance.available_sats, { compact: true })] : []),
+    ...stablecoins.map((b) => formatStablecoin(b.available, b.asset)),
+  ].join(' · ');
   const description = admin?.first_name ? `Welcome back, ${admin.first_name}. Here's how your account is doing.` : "Here's how your account is doing.";
+
+  // Send / Receive options. The bank and mobile money payout comes first: it is what most sends
+  // are, and its form picks which wallet pays. The rest move coins to or from another wallet.
+  const btc = data?.balance ?? null;
+  const btcReady = !!btc && btc.status !== 'frozen';
+  const coinIcon = (asset: string) => (COIN_KINDS[asset] ? <CoinIcon kind={COIN_KINDS[asset]} size={32} /> : null);
+  const payable = stable.balances.filter((b) => b.payout_enabled === true).map((b) => b.asset);
+  const sendOptions: WalletOption[] = [
+    {
+      key: 'payout',
+      icon: <Landmark className="h-5 w-5 text-muted-foreground" />,
+      title: 'Bank or mobile money',
+      detail: `Pay out in local currency · from ${['Bitcoin', ...payable].join(', ').replace(/, ([^,]*)$/, ' or $1')}`,
+    },
+    { key: 'btc', icon: <CoinIcon kind="btc" size={32} />, title: 'Bitcoin', detail: btc ? `${formatSats(btc.available_sats)} available · Lightning` : 'Lightning', disabled: !btcReady || btc.available_sats <= 0 },
+    ...stable.balances.map((b) => ({ key: `withdraw:${b.asset}`, icon: coinIcon(b.asset), title: b.asset, detail: `${formatStablecoin(b.available, b.asset)} available · on-chain`, disabled: !isPositiveDecimal(b.available) })),
+  ];
+  const receiveOptions: WalletOption[] = [
+    { key: 'btc', icon: <CoinIcon kind="btc" size={32} />, title: 'Bitcoin', detail: 'Lightning invoice', disabled: !btcReady },
+    ...stable.balances.map((b) => ({ key: `deposit:${b.asset}`, icon: coinIcon(b.asset), title: b.asset, detail: 'On-chain deposit to your address' })),
+    ...(stable.collectionsOn ? [{ key: 'collect', icon: <Smartphone className="h-5 w-5 text-muted-foreground" />, title: 'Mobile money', detail: 'Collect from a customer, credited as stablecoin' }] : []),
+  ];
+  const openReceive = () => (stable.enabled ? setChooser('receive') : setBtcDialog('receive'));
+  const choose = (key: string) => {
+    const flow = chooser;
+    setChooser(null);
+    if (key === 'payout') return setShowCreate(true);
+    if (key === 'btc') return setBtcDialog(flow);
+    if (key === 'collect') return stable.setDialog({ kind: 'collect', asset: stable.balances[0].asset });
+    const [kind, asset] = key.split(':');
+    stable.setDialog({ kind: kind as 'deposit' | 'withdraw', asset });
+  };
+  const settlement = settlementLine(data?.checkout ?? null);
 
   return (
     <div className="space-y-6">
@@ -154,15 +248,9 @@ export function DashboardPage() {
         title="Dashboard"
         description={description}
         actions={
-          <>
-            <Button variant="outline" size="icon" onClick={reload} disabled={loading || refreshing} aria-label="Refresh dashboard" title="Refresh">
-              <RefreshCw aria-hidden="true" className={cn('h-4 w-4', refreshing && 'animate-spin')} />
-            </Button>
-            <Button onClick={() => setShowCreate(true)}>
-              <Send aria-hidden="true" className="h-4 w-4" />
-              Send payout
-            </Button>
-          </>
+          <Button variant="outline" size="icon" onClick={reloadAll} disabled={loading || refreshing} aria-label="Refresh dashboard" title="Refresh">
+            <RefreshCw aria-hidden="true" className={cn('h-4 w-4', refreshing && 'animate-spin')} />
+          </Button>
         }
       />
 
@@ -173,55 +261,91 @@ export function DashboardPage() {
 
       {(loading || data) && (
         <>
-          <section aria-label="Key figures" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            <StatCard
-              emphasis
-              to="/wallet"
-              loading={loading}
-              label="Available balance"
-              value={data?.balance ? (balanceUsd === null ? formatSats(data.balance.available_sats, { compact: true }) : formatUsd(balanceUsd)) : formatUsd(0)}
-              hint={
-                data?.balance
-                  ? balanceUsd === null
-                    ? 'USD rate unavailable'
-                    : formatSats(data.balance.available_sats)
-                  : 'Wallet not set up'
-              }
-              badge={data?.balance && data.balance.status !== 'active' ? <StatusBadge status={data.balance.status} /> : undefined}
-              icon={<Wallet />}
-              art={<CoinIcon kind="btc" size={32} />}
-            />
-            <StatCard
-              loading={loading}
-              label="Payout volume"
-              value={formatUsd(data?.stats.total_volume_usd)}
-              hint={data ? `${formatNumber(data.stats.completed_payouts)} completed · lifetime` : undefined}
-              icon={<TrendingUp />}
-            />
-            <StatCard
-              loading={loading}
-              label="Fees paid"
-              value={formatUsd(data?.stats.total_fees_paid_usd)}
-              hint="Lifetime"
-              icon={<Receipt />}
-            />
-            <StatCard
-              loading={loading}
-              label="Payout success rate"
-              value={derived?.successRate === null || derived?.successRate === undefined ? '—' : formatPercent(derived.successRate)}
-              hint={data ? `${formatNumber(data.stats.failed_payouts)} failed of ${formatNumber(data.stats.total_payouts)}` : undefined}
-              icon={<Percent />}
-            />
+          {/* The money (with the only Send and Receive on the page) beside how payouts are going. */}
+          <section aria-label="Key figures" className="grid gap-3 sm:gap-4 lg:grid-cols-3">
+            <Card role="group" aria-labelledby="balance-label" className="relative flex flex-col overflow-hidden p-5 sm:p-6 lg:col-span-2">
+              <span aria-hidden="true" data-emphasis-bar="" className="pointer-events-none absolute inset-y-3 left-0 w-1 rounded-r bg-brand" />
+              <div className="flex items-start justify-between gap-2">
+                <p id="balance-label" className="text-sm font-medium text-muted-foreground">Available balance</p>
+                <div className="flex shrink-0 items-center gap-2">
+                  {btc && btc.status !== 'active' && <StatusBadge status={btc.status} />}
+                  {!multiAsset && <span aria-hidden="true" className="-mr-1 -mt-1"><CoinIcon kind="btc" size={32} /></span>}
+                </div>
+              </div>
+              {loading ? (
+                <>
+                  <Skeleton className="mt-3 h-10 w-44" />
+                  <Skeleton className="mt-2 h-4 w-56" />
+                </>
+              ) : (
+                <>
+                  <p className="num mt-2 truncate font-heading text-3xl font-semibold tracking-tight sm:text-4xl">
+                    {multiAsset ? `≈ ${formatUsd(totalUsd)}` : btc ? (balanceUsd === null ? formatSats(btc.available_sats, { compact: true }) : formatUsd(balanceUsd)) : formatUsd(0)}
+                  </p>
+                  <p className="num mt-1 truncate text-xs text-muted-foreground">
+                    {multiAsset ? breakdown : btc ? (balanceUsd === null ? 'USD rate unavailable' : formatSats(btc.available_sats)) : 'Wallet not set up'}
+                  </p>
+                </>
+              )}
+              <div className="mt-5 flex flex-wrap items-center gap-2">
+                <Button onClick={() => setChooser('send')} disabled={loading}>
+                  <Send aria-hidden="true" className="h-4 w-4" />
+                  Send
+                </Button>
+                <Button variant="outline" onClick={openReceive} disabled={loading || (!stable.enabled && !btcReady)}>
+                  <ArrowDownLeft aria-hidden="true" className="h-4 w-4" />
+                  Receive
+                </Button>
+                <Link to="/wallet" className="ml-auto inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-sm font-medium text-brand-text hover:underline">
+                  View wallet
+                  <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                </Link>
+              </div>
+              {data && (
+                <div className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-glass-divider pt-4 text-sm">
+                  <RefreshCw aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span className="text-muted-foreground">{settlement.text}</span>
+                  <Link to="/checkout/settings" className="inline-flex items-center gap-0.5 whitespace-nowrap font-medium text-brand-text hover:underline">
+                    {settlement.action}
+                    <ChevronRight aria-hidden="true" className="h-4 w-4" />
+                  </Link>
+                </div>
+              )}
+            </Card>
+
+            <Link
+              to="/payouts"
+              aria-label="Payouts: volume, fees and success rate"
+              className="glass glass-sheen relative flex min-w-0 flex-col rounded-[1.75rem] p-5 transition-transform duration-200 hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-ring sm:p-6"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-sm font-medium text-muted-foreground">Payout volume</p>
+                <ArrowUpRight aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
+              </div>
+              {loading ? (
+                <>
+                  <Skeleton className="mt-3 h-8 w-32" />
+                  <Skeleton className="mt-2 h-4 w-24" />
+                </>
+              ) : (
+                <>
+                  <p className="num mt-2 truncate font-heading text-2xl font-semibold tracking-tight sm:text-[1.75rem]">{formatUsd(data?.stats.total_volume_usd)}</p>
+                  <p className="num mt-1 truncate text-xs text-muted-foreground">{data ? `${formatNumber(data.stats.completed_payouts)} completed · lifetime` : ''}</p>
+                </>
+              )}
+              <div className="mt-auto divide-y divide-glass-divider border-t border-glass-divider pt-1 lg:mt-5">
+                <SummaryRow loading={loading} label="Fees paid" value={formatUsd(data?.stats.total_fees_paid_usd)} hint="lifetime" />
+                <SummaryRow
+                  loading={loading}
+                  label="Success rate"
+                  value={derived?.successRate === null || derived?.successRate === undefined ? '—' : formatPercent(derived.successRate)}
+                  hint={data ? `${formatNumber(data.stats.failed_payouts)} failed of ${formatNumber(data.stats.total_payouts)}` : undefined}
+                />
+              </div>
+            </Link>
           </section>
 
-          <section aria-labelledby="move-money-title">
-            <h2 id="move-money-title" className="mb-3 font-heading text-lg font-semibold">Move money</h2>
-            <div className="grid gap-3 sm:grid-cols-3 sm:gap-4">
-              <ActionTile title="Send payout" description="Pay out to banks and mobile money" icon={Send} onClick={() => setShowCreate(true)} />
-              <ActionTile title="Receive BTC" description="Create a Lightning invoice" icon={ArrowDownLeft} to="/wallet" />
-              <ActionTile title="Settle to fiat" description="Convert checkout payments automatically" icon={RefreshCw} to="/checkout/settings" />
-            </div>
-          </section>
+          <DailyLimitsCard version={limitsVersion} />
 
           <section aria-label="Last 7 days" className="grid gap-4 lg:grid-cols-2">
             <ChartCard
@@ -373,7 +497,12 @@ export function DashboardPage() {
         </>
       )}
 
-      <CreatePayoutSheet open={showCreate} onOpenChange={setShowCreate} onSuccess={reload} />
+      {chooser === 'send' && <OptionDialog title="Send" description="Where is the money going?" options={sendOptions} onSelect={choose} onClose={() => setChooser(null)} />}
+      {chooser === 'receive' && <OptionDialog title="Receive" description="What do you want to receive?" options={receiveOptions} onSelect={choose} onClose={() => setChooser(null)} />}
+      {btcDialog === 'receive' && <ReceiveDialog onClose={() => setBtcDialog(null)} onCreated={reload} />}
+      {btcDialog === 'send' && btc && <SendDialog availableSats={btc.available_sats} onClose={() => setBtcDialog(null)} onSent={reload} />}
+      {stable.enabled && <StablecoinDialogs s={stable} />}
+      <CreatePayoutSheet open={showCreate} onOpenChange={setShowCreate} onSuccess={reloadAll} />
       {selectedPayout && <PayoutDetailModal payout={selectedPayout} onClose={() => setSelectedPayout(null)} />}
     </div>
   );

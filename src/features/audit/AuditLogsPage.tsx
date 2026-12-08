@@ -87,14 +87,22 @@ export function AuditLogsPage() {
                     key={log.id}
                     className="flex items-center justify-between p-3 rounded-lg border"
                   >
-                    <div className="flex items-center gap-4">
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
                       <span className={`text-xs font-medium px-2 py-1 rounded ${getActionStyle(log.action)}`}>
                         {getActionLabel(log.action)}
                       </span>
+                      {(log.actor_name || log.actor_email) && (
+                        <span className="text-sm" title={log.actor_email}>
+                          {log.actor_name || log.actor_email}
+                        </span>
+                      )}
                       {log.ip_address && (
-                        <code className="text-xs text-muted-foreground font-mono">
+                        <code className="text-xs text-muted-foreground font-mono" title={log.user_agent}>
                           {log.ip_address}
                         </code>
+                      )}
+                      {typeof log.details?.reason === 'string' && log.details.reason && (
+                        <span className="w-full text-xs text-negative">Refused: {log.details.reason}</span>
                       )}
                     </div>
                     <span className="text-xs text-muted-foreground">

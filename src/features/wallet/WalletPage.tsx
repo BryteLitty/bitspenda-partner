@@ -1,11 +1,9 @@
 import { useState } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
-import { RefreshCw, AlertTriangle, ArrowDownLeft, ArrowUpRight, Zap, QrCode, CheckCircle2, Clock, Snowflake, Inbox, Download } from 'lucide-react';
+import { RefreshCw, ArrowDownLeft, ArrowUpRight, Snowflake, Inbox, Download, Smartphone, Landmark } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { StatCard } from '@/components/ui/stat-card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogBody, DialogFooter, DialogClose } from '@/components/ui/dialog';
@@ -14,227 +12,26 @@ import { PageHeader } from '@/components/shared/PageHeader';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { ErrorState } from '@/components/shared/ErrorState';
 import { Pagination } from '@/components/shared/Pagination';
-import { CopyButton } from '@/components/shared/CopyButton';
 import { DetailRow, HashRow, PaymentDetailDialog } from '@/features/transactions/TransactionDialogs';
 import { useAsync } from '@/hooks/useAsync';
-import { CoinIcon } from '@/components/brand/CoinIcon';
+import { CoinIcon, type CoinKind } from '@/components/brand/CoinIcon';
 import * as walletApi from '@/api/wallet';
-import { getErrorMessage } from '@/api/client';
 import type { Invoice, Payment } from '@/types/wallet';
-import { formatSats, formatUsd, formatDateTime, satsToUsd, formatNumber } from '@/lib/format';
+import { InvoiceQr, ReceiveDialog, SendDialog, OptionDialog, type WalletOption } from './WalletDialogs';
+import { formatSats, formatUsd, formatDateTime, satsToUsd, formatNumber, formatPercent, toNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { csvFilename, toCsv } from '@/lib/csv';
 import { DEPOSIT_COLUMNS, PAYMENT_COLUMNS } from '@/lib/transaction-csv';
 import { downloadText } from '@/lib/download';
+import { StablecoinDialogs, StablecoinTabPanels, StablecoinTabTriggers } from './StablecoinParts';
+import { useStablecoins } from './useStablecoins';
+import { formatStablecoin, isPositiveDecimal } from '@/lib/stablecoin';
+import { CreatePayoutSheet } from '@/features/dashboard/CreatePayoutSheet';
 
 const PAGE_SIZE = 10;
 
-function newReference(): string {
-  const random = crypto.getRandomValues(new Uint32Array(2));
-  return `pay-${Date.now().toString(36)}-${random[0].toString(36)}${random[1].toString(36)}`;
-}
 
-function FormError({ message }: { message: string }) {
-  return (
-    <div role="alert" className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
-      <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0" />
-      {message}
-    </div>
-  );
-}
-
-function InvoiceQr({ invoice }: { invoice: Invoice }) {
-  return (
-    <div className="space-y-3">
-      <div className="flex justify-center">
-        <div className="rounded-lg border bg-white p-3" role="img" aria-label="Lightning invoice QR code">
-          <QRCodeSVG value={invoice.payment_request} size={188} />
-        </div>
-      </div>
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <span className="text-sm font-medium">Lightning invoice</span>
-          <CopyButton value={invoice.payment_request} label="Invoice" showText />
-        </div>
-        <p className="max-h-20 overflow-y-auto break-all rounded-lg border bg-muted p-3 font-mono text-xs">{invoice.payment_request}</p>
-      </div>
-    </div>
-  );
-}
-
-function ReceiveDialog({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
-  const [amount, setAmount] = useState('');
-  const [description, setDescription] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [created, setCreated] = useState<Invoice | null>(null);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const sats = Number(amount);
-    if (!Number.isInteger(sats) || sats < 1) {
-      setError('Enter a whole number of sats, 1 or more.');
-      return;
-    }
-    setLoading(true);
-    setError('');
-    try {
-      const invoice = await walletApi.createInvoice({ amount: sats, description: description.trim() });
-      setCreated(invoice);
-      onCreated();
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && !loading && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{created ? 'Invoice created' : 'Receive bitcoin'}</DialogTitle>
-          <DialogDescription>{created ? `${formatSats(created.amount_sats)} · ${created.description}` : 'Create a Lightning invoice to receive a payment.'}</DialogDescription>
-        </DialogHeader>
-        {created ? (
-          <>
-            <DialogBody><InvoiceQr invoice={created} /></DialogBody>
-            <DialogFooter><DialogClose asChild><Button>Done</Button></DialogClose></DialogFooter>
-          </>
-        ) : (
-          <form onSubmit={handleSubmit} className="contents">
-            <DialogBody className="space-y-4">
-              {error && <FormError message={error} />}
-              <div className="space-y-2">
-                <Label htmlFor="receive-amount">Amount (sats)</Label>
-                <Input id="receive-amount" inputMode="numeric" placeholder="1,000" value={amount} onChange={(e) => /^\d{0,9}$/.test(e.target.value) && setAmount(e.target.value)} required />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="receive-description">Description</Label>
-                <Input id="receive-description" placeholder="What is this payment for?" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={140} required />
-              </div>
-            </DialogBody>
-            <DialogFooter>
-              <DialogClose asChild><Button variant="outline" disabled={loading}>Cancel</Button></DialogClose>
-              <Button type="submit" disabled={loading}>{loading ? 'Creating…' : 'Create invoice'}</Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function SendDialog({ availableSats, onClose, onSent }: { availableSats: number; onClose: () => void; onSent: () => void }) {
-  const [mode, setMode] = useState<'invoice' | 'address'>('invoice');
-  const [invoice, setInvoice] = useState('');
-  const [address, setAddress] = useState('');
-  const [amount, setAmount] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [result, setResult] = useState<Payment | null>(null);
-  // One reference per payment attempt, reused on retry, so the backend can spot a
-  // duplicate if a timed-out request actually went through.
-  const [reference] = useState(newReference);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (mode === 'address') {
-      const sats = Number(amount);
-      if (!Number.isInteger(sats) || sats < 1) return setError('Enter a whole number of sats, 1 or more.');
-      if (sats > availableSats) return setError(`That's more than your available balance of ${formatSats(availableSats)}.`);
-    }
-    setLoading(true);
-    setError('');
-    try {
-      const payment =
-        mode === 'invoice'
-          ? await walletApi.payInvoice({ request: invoice.trim(), reference })
-          : await walletApi.payLightningAddress({ destination: address.trim(), amount_sats: Number(amount), reference });
-      if (payment?.status === 'failed') {
-        setError(payment.error_message || 'The payment failed. No funds were sent.');
-      } else {
-        setResult(payment);
-        onSent();
-      }
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const outcome = result
-    ? result.status === 'paid'
-      ? { icon: <CheckCircle2 className="h-7 w-7 text-positive" />, title: 'Payment sent', body: result.amount_sats ? `${formatSats(result.amount_sats)} paid.` : 'The payment completed.' }
-      : { icon: <Clock className="h-7 w-7 text-info" />, title: 'Payment in progress', body: 'The payment is on its way. Its status will update in your payments list.' }
-    : null;
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && !loading && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Send bitcoin</DialogTitle>
-          <DialogDescription>Available: {formatSats(availableSats)}</DialogDescription>
-        </DialogHeader>
-        {outcome ? (
-          <>
-            <DialogBody>
-              <div role="status" className="flex flex-col items-center gap-2 py-4 text-center">
-                <span aria-hidden="true" className="flex h-12 w-12 items-center justify-center rounded-full bg-muted">{outcome.icon}</span>
-                <p className="font-heading text-lg font-semibold">{outcome.title}</p>
-                <p className="text-sm text-muted-foreground">{outcome.body}</p>
-              </div>
-            </DialogBody>
-            <DialogFooter><DialogClose asChild><Button>Done</Button></DialogClose></DialogFooter>
-          </>
-        ) : (
-          <form onSubmit={handleSubmit} className="contents">
-            <DialogBody className="space-y-4">
-              {error && <FormError message={error} />}
-              <div role="radiogroup" aria-label="Pay with" className="grid grid-cols-2 gap-2 rounded-lg bg-glass-control p-1">
-                {([['invoice', 'Invoice', QrCode], ['address', 'Lightning address', Zap]] as const).map(([value, label, Icon]) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="radio"
-                    aria-checked={mode === value}
-                    onClick={() => setMode(value)}
-                    className={cn('flex items-center justify-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors', mode === value ? 'bg-glass-control-active text-foreground shadow-card ring-1 ring-input' : 'text-muted-foreground hover:text-foreground')}
-                  >
-                    <Icon aria-hidden="true" className="h-4 w-4" />
-                    {label}
-                  </button>
-                ))}
-              </div>
-              {mode === 'invoice' ? (
-                <div className="space-y-2">
-                  <Label htmlFor="send-invoice">Lightning invoice</Label>
-                  <Input id="send-invoice" placeholder="lnbc…" value={invoice} onChange={(e) => setInvoice(e.target.value)} className="font-mono text-sm" autoComplete="off" required />
-                </div>
-              ) : (
-                <>
-                  <div className="space-y-2">
-                    <Label htmlFor="send-address">Lightning address</Label>
-                    <Input id="send-address" type="email" placeholder="name@wallet.example" value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="off" required />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="send-amount">Amount (sats)</Label>
-                    <Input id="send-amount" inputMode="numeric" placeholder="1,000" value={amount} onChange={(e) => /^\d{0,9}$/.test(e.target.value) && setAmount(e.target.value)} required />
-                  </div>
-                </>
-              )}
-            </DialogBody>
-            <DialogFooter>
-              <DialogClose asChild><Button variant="outline" disabled={loading}>Cancel</Button></DialogClose>
-              <Button type="submit" disabled={loading}>{loading ? 'Sending…' : 'Send payment'}</Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
+const COIN_KINDS: Record<string, CoinKind> = { USDT: 'usdt', USDC: 'usdc' };
 
 function WalletInvoiceDialog({ invoice, btcUsd, onClose }: { invoice: Invoice; btcUsd: number | null; onClose: () => void }) {
   const [current, setCurrent] = useState(invoice);
@@ -289,6 +86,11 @@ export function WalletPage() {
   const [paymentPage, setPaymentPage] = useState(1);
   const [tab, setTab] = useState('deposits');
   const [dialog, setDialog] = useState<'receive' | 'send' | null>(null);
+  // Send always asks where the money goes (local currency, or a coin); with stablecoins on,
+  // Receive asks which coin or method.
+  const [chooser, setChooser] = useState<'receive' | 'send' | null>(null);
+  const [showPayout, setShowPayout] = useState(false);
+  const stable = useStablecoins();
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
 
@@ -303,13 +105,78 @@ export function WalletPage() {
     summary.reload();
     invoices.reload();
     payments.reload();
+    stable.reload();
   };
 
   const balance = summary.data?.balance;
   const btcUsd = summary.data?.btcUsd ?? null;
   const usd = (sats: number | undefined) => satsToUsd(sats ?? 0, btcUsd);
   const frozen = balance?.status === 'frozen';
-  const refreshing = summary.refreshing || invoices.refreshing || payments.refreshing;
+  const refreshing = summary.refreshing || invoices.refreshing || payments.refreshing || stable.refreshing;
+  const btcReady = !!balance && !frozen;
+  const canSendBtc = btcReady && balance.available_sats > 0;
+  const coinIcon = (asset: string) => (COIN_KINDS[asset] ? <CoinIcon kind={COIN_KINDS[asset]} size={32} /> : null);
+
+  const receiveOptions: WalletOption[] = [
+    { key: 'btc', icon: <CoinIcon kind="btc" size={32} />, title: 'Bitcoin', detail: 'Lightning invoice', disabled: !btcReady },
+    ...stable.balances.map((b) => ({ key: `deposit:${b.asset}`, icon: coinIcon(b.asset), title: b.asset, detail: 'On-chain deposit to your address' })),
+    ...(stable.collectionsOn ? [{ key: 'collect', icon: <Smartphone className="h-5 w-5 text-muted-foreground" />, title: 'Mobile money', detail: 'Collect from a customer in Ghana, credited as stablecoin' }] : []),
+  ];
+  const payable = ['Bitcoin', ...stable.balances.filter((b) => b.payout_enabled === true).map((b) => b.asset)];
+  const sendOptions: WalletOption[] = [
+    {
+      key: 'payout',
+      icon: <Landmark className="h-5 w-5 text-muted-foreground" />,
+      title: 'Bank or mobile money',
+      detail: `Pay out in local currency · from ${payable.join(', ').replace(/, ([^,]*)$/, ' or $1')}`,
+    },
+    { key: 'btc', icon: <CoinIcon kind="btc" size={32} />, title: 'Bitcoin', detail: balance ? `${formatSats(balance.available_sats)} available · Lightning` : 'Lightning', disabled: !canSendBtc },
+    ...stable.balances.map((b) => ({ key: `withdraw:${b.asset}`, icon: coinIcon(b.asset), title: b.asset, detail: `${formatStablecoin(b.available, b.asset)} available · on-chain`, disabled: !isPositiveDecimal(b.available) })),
+  ];
+  const choose = (key: string) => {
+    const flow = chooser;
+    setChooser(null);
+    if (key === 'payout') return setShowPayout(true);
+    if (key === 'btc') return setDialog(flow);
+    if (key === 'collect') return stable.setDialog({ kind: 'collect', asset: stable.balances[0].asset });
+    const [kind, asset] = key.split(':');
+    stable.setDialog({ kind: kind as 'deposit' | 'withdraw', asset });
+  };
+
+  // Whole-wallet total in USD, for display only: Bitcoin at the current rate, stablecoins at $1.
+  const stableAvailable = stable.balances.reduce((sum, b) => sum + (toNumber(b.available) ?? 0), 0);
+  const stableReserved = stable.balances.reduce((sum, b) => sum + (toNumber(b.reserved) ?? 0), 0);
+  const btcAvailableUsd = balance ? usd(balance.available_sats) : null;
+  const btcReservedUsd = balance ? usd(balance.reserved_sats) : null;
+  const totalAvailable = stableAvailable + (btcAvailableUsd ?? 0);
+  const totalReserved = stableReserved + (btcReservedUsd ?? 0);
+  const btcValued = btcAvailableUsd !== null;
+  // The breakdown by asset: USD value first, then the amount in the asset itself.
+  const wallets = [
+    {
+      key: 'btc',
+      name: 'Bitcoin',
+      icon: <CoinIcon kind="btc" size={32} />,
+      color: 'var(--brand)',
+      badge: balance && balance.status !== 'active' ? <StatusBadge status={balance.status} /> : null,
+      usd: btcAvailableUsd,
+      amount: balance ? formatSats(balance.available_sats) : '—',
+      reserved: balance ? formatSats(balance.reserved_sats) : '—',
+    },
+    ...stable.balances.map((b) => ({
+      key: b.asset.toLowerCase(),
+      name: b.asset,
+      icon: coinIcon(b.asset),
+      color: b.asset === 'USDT' ? '#26A17B' : '#2775CA',
+      badge: null,
+      usd: toNumber(b.available),
+      amount: formatStablecoin(b.available, b.asset),
+      reserved: formatStablecoin(b.reserved),
+    })),
+  ];
+
+  // Exports apply to the Bitcoin tabs.
+  const btcTab = tab === 'deposits' || tab === 'payments';
 
   // Exports the current tab's loaded rows (one server page).
   const current = tab === 'payments' ? payments : invoices;
@@ -326,17 +193,17 @@ export function WalletPage() {
     <div className="space-y-6">
       <PageHeader
         title="Wallet"
-        description="Your Lightning wallet balance, deposits and payments."
+        description={stable.enabled ? 'Your Bitcoin, USDT and USDC balances, and everything received and sent.' : 'Your Lightning wallet balance, deposits and payments.'}
         actions={
           <>
             <Button variant="outline" size="icon" onClick={reloadAll} disabled={refreshing} aria-label="Refresh wallet" title="Refresh">
               <RefreshCw aria-hidden="true" className={cn('h-4 w-4', refreshing && 'animate-spin')} />
             </Button>
-            <Button variant="outline" onClick={() => setDialog('receive')} disabled={!balance || frozen}>
+            <Button variant="outline" onClick={() => (stable.enabled ? setChooser('receive') : setDialog('receive'))} disabled={stable.enabled ? false : !balance || frozen}>
               <ArrowDownLeft aria-hidden="true" className="h-4 w-4" />
               Receive
             </Button>
-            <Button onClick={() => setDialog('send')} disabled={!balance || frozen || balance.available_sats === 0}>
+            <Button onClick={() => setChooser('send')}>
               <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
               Send
             </Button>
@@ -356,7 +223,73 @@ export function WalletPage() {
         </div>
       )}
 
-      {(summary.loading || balance) && (
+      {stable.error && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-negative/25 bg-negative-subtle p-4 text-sm text-negative-subtle-foreground">
+          <span>Couldn't load your stablecoin balances. {stable.error}</span>
+          <Button variant="outline" size="sm" onClick={stable.reload}>Try again</Button>
+        </div>
+      )}
+
+      {stable.enabled ? (
+        <section aria-label="Balances" className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-2">
+          <Card className="relative overflow-hidden p-5 sm:p-6">
+            <span aria-hidden="true" className="pointer-events-none absolute inset-y-3 left-0 w-1 rounded-r bg-brand" />
+            <p className="text-sm font-medium text-muted-foreground">Total balance</p>
+            {summary.loading ? (
+              <>
+                <Skeleton className="mt-3 h-9 w-40" />
+                <Skeleton className="mt-2 h-4 w-56" />
+              </>
+            ) : (
+              <>
+                <p data-testid="wallet-total" className="num mt-2 font-heading text-3xl font-semibold tracking-tight sm:text-4xl">≈ {formatUsd(totalAvailable + totalReserved)}</p>
+                <p className="num mt-1 text-xs text-muted-foreground">
+                  {btcValued
+                    ? `${formatUsd(totalAvailable)} available · ${formatUsd(totalReserved)} reserved`
+                    : 'Stablecoins only: Bitcoin is not included because the USD rate is unavailable'}
+                </p>
+                {totalAvailable > 0 && (
+                  <div className="mt-5">
+                    <div aria-hidden="true" className="flex h-2 overflow-hidden rounded-full bg-muted">
+                      {wallets.map((w) => <span key={w.key} style={{ width: `${((w.usd ?? 0) / totalAvailable) * 100}%`, backgroundColor: w.color }} />)}
+                    </div>
+                    <ul aria-label="Share of available balance" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      {wallets.map((w) => (
+                        <li key={w.key} className="num flex items-center gap-1.5">
+                          <span aria-hidden="true" className="h-2 w-2 rounded-full" style={{ backgroundColor: w.color }} />
+                          {w.name} {formatPercent((w.usd ?? 0) / totalAvailable)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </>
+            )}
+          </Card>
+          <Card className="p-5 sm:p-6">
+            <p className="text-sm font-medium text-muted-foreground">Your wallets</p>
+            <ul className="mt-1 divide-y divide-glass-divider">
+              {wallets.map((w) => (
+                <li key={w.key} data-testid={`wallet-row-${w.key}`} className="flex items-center gap-3 py-3 last:pb-0">
+                  <span aria-hidden="true" className="shrink-0">{w.icon}</span>
+                  <span className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium">
+                    {w.name}
+                    {w.badge}
+                  </span>
+                  {summary.loading && w.key === 'btc' ? (
+                    <Skeleton className="h-8 w-28" />
+                  ) : (
+                    <span className="num min-w-0 text-right">
+                      <span className="block font-heading text-lg font-semibold">{w.usd === null ? w.amount : formatUsd(w.usd)}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{w.usd === null ? '' : `${w.amount} · `}{w.reserved} reserved</span>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </section>
+      ) : (summary.loading || balance) && (
         <section aria-label="Balances" className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
           <StatCard
             emphasis
@@ -388,8 +321,9 @@ export function WalletPage() {
             <TabsList className="mr-auto">
               <TabsTrigger value="deposits">Deposits{invoices.data ? ` (${formatNumber(invoices.data.total)})` : ''}</TabsTrigger>
               <TabsTrigger value="payments">Payments{payments.data ? ` (${formatNumber(payments.data.total)})` : ''}</TabsTrigger>
+              {stable.enabled && <StablecoinTabTriggers s={stable} />}
             </TabsList>
-            <div className="flex items-center gap-3 pb-2">
+            <div className={cn('flex items-center gap-3 pb-2', !btcTab && 'invisible')}>
               {exportPartial && (
                 <p id="wallet-export-hint" className="text-xs text-muted-foreground">
                   Export covers the {formatNumber(loadedRows)} {loadedRows === 1 ? 'row' : 'rows'} on this page
@@ -399,7 +333,7 @@ export function WalletPage() {
                 variant="outline"
                 size="sm"
                 onClick={exportCsv}
-                disabled={!exportReady}
+                disabled={!exportReady || !btcTab}
                 aria-describedby={exportPartial ? 'wallet-export-hint' : undefined}
               >
                 <Download aria-hidden="true" className="h-4 w-4" />
@@ -508,8 +442,15 @@ export function WalletPage() {
               </div>
             )}
           </TabsContent>
+
+          {stable.enabled && <StablecoinTabPanels s={stable} />}
         </Tabs>
       </Card>
+
+      {chooser === 'receive' && <OptionDialog title="Receive" description="What do you want to receive?" options={receiveOptions} onSelect={choose} onClose={() => setChooser(null)} />}
+      {chooser === 'send' && <OptionDialog title="Send" description="Where is the money going?" options={sendOptions} onSelect={choose} onClose={() => setChooser(null)} />}
+      <CreatePayoutSheet open={showPayout} onOpenChange={setShowPayout} onSuccess={reloadAll} />
+      {stable.enabled && <StablecoinDialogs s={stable} />}
 
       {dialog === 'receive' && <ReceiveDialog onClose={() => setDialog(null)} onCreated={() => { invoices.reload(); summary.reload(); }} />}
       {dialog === 'send' && balance && (

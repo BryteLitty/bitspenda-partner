@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './step-up';
 import { MOCK_API_URL } from './mock-api/fixtures.mjs';
 
 test.describe('Ghana bank account verification', () => {

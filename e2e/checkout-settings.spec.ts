@@ -1,4 +1,5 @@
-import { test, expect, type APIRequestContext } from '@playwright/test';
+import { type APIRequestContext } from '@playwright/test';
+import { test, expect, answerStepUp } from './step-up';
 import { MOCK_API_URL } from './mock-api/fixtures.mjs';
 
 async function mockState(request: APIRequestContext, state: Record<string, unknown>) {
@@ -54,6 +55,7 @@ test('Kenya: saving mobile money sends a momo split (R7)', async ({ page, reques
   await page.getByRole('button', { name: 'M-Pesa' }).click();
   await page.getByLabel('Mobile money number').fill('0712345678');
   await page.getByRole('button', { name: 'Save Settings' }).click();
+  await answerStepUp(page);
 
   await expect.poll(() => lastSettingsUpdate(request)).toBeTruthy();
   const body = await lastSettingsUpdate(request);
@@ -76,11 +78,9 @@ test('removing a bank account sends explicit empty values (R8)', async ({ page, 
   });
   await page.goto('/checkout/settings');
   await expect(page.getByText('TEST ACCOUNT HOLDER')).toBeVisible();
+  // Removing it is confirmed with the second factor ("Confirm it's you").
   await page.getByRole('button', { name: 'Remove' }).first().click();
-  const dialog = page.getByRole('dialog');
-  await dialog.getByRole('radio', { name: 'Password' }).click();
-  await dialog.getByLabel('Password').fill('anything');
-  await dialog.getByRole('button', { name: /Verify/ }).click();
+  await answerStepUp(page);
 
   await expect.poll(() => lastSettingsUpdate(request)).toBeTruthy();
   const body = await lastSettingsUpdate(request);

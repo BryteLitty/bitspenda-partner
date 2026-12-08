@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent } from '@/components/ui/card';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
@@ -308,9 +309,8 @@ export function ProfileTab() {
             <div className="grid gap-3 sm:grid-cols-3 mb-3">
               <div className="space-y-1">
                 <Label htmlFor="currentPassword" className="text-xs">Current Password</Label>
-                <Input
+                <PasswordInput
                   id="currentPassword"
-                  type="password"
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   placeholder="••••••••"
@@ -319,9 +319,8 @@ export function ProfileTab() {
               </div>
               <div className="space-y-1">
                 <Label htmlFor="newPassword" className="text-xs">New Password</Label>
-                <Input
+                <PasswordInput
                   id="newPassword"
-                  type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="••••••••"
@@ -330,9 +329,8 @@ export function ProfileTab() {
               </div>
               <div className="space-y-1">
                 <Label htmlFor="confirmPassword" className="text-xs">Confirm Password</Label>
-                <Input
+                <PasswordInput
                   id="confirmPassword"
-                  type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="••••••••"

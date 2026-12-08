@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react';
-import type { Payout } from '@/types/payout';
+import type { DepositChain, Payout } from '@/types/payout';
 
 const STORAGE_KEY = 'payout_draft';
 
@@ -13,6 +13,12 @@ export interface PayoutDraft {
   accountName: string;
   bankCode: string;
   network: string;
+  /** 'USDT' or 'USDC' when the payout is paid from that balance; empty for Lightning. */
+  fundingAsset?: string;
+  /** 'deposit' when the payout is paid on-chain, by a deposit of depositAsset on depositChain. */
+  funding?: 'deposit';
+  depositAsset?: 'USDT' | 'USDC';
+  depositChain?: DepositChain;
   quote: Payout | null;
   result: Payout | null;
 }

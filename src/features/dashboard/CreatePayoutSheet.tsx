@@ -25,16 +25,26 @@ import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import {
   Loader2,
   Clock,
+  RefreshCw,
   AlertCircle,
   Search,
   ChevronDown,
 } from 'lucide-react';
 import * as payoutsApi from '@/api/payouts';
 import * as banksApi from '@/api/banks';
+import * as stablecoinApi from '@/api/stablecoin';
+import * as marketsApi from '@/api/markets';
+import { isLimitExceeded } from '@/api/limits';
+import { payoutCountries } from '@/features/send/markets';
+import { useNameLookup, type NameLookup } from '@/features/send/hooks/useNameLookup';
+import axios from 'axios';
 import { getErrorMessage } from '@/api/client';
-import type { Payout, Bank } from '@/types/payout';
+import type { Payout, Bank, InitializePayoutRequest, DepositChain } from '@/types/payout';
+import type { StablecoinBalance } from '@/types/stablecoin';
 import { cn } from '@/lib/utils';
 import { formatUsd, formatCurrency, formatSats, formatNumber, isValidAmountInput } from '@/lib/format';
+import { formatStablecoin, isPositiveDecimal } from '@/lib/stablecoin';
+import { DEPOSIT_ASSETS, DEPOSIT_CHAINS, chainCarries, defaultChainFor, depositChainLabel, depositPayoutAssets, type DepositAsset } from '@/lib/deposit-payout';
 
 import {
   SUPPORTED_COUNTRIES,
@@ -48,16 +58,44 @@ import {
 } from '@/features/send/hooks/usePayoutDraft';
 import {
   formatTime,
+  toPayoutAccountNumber,
   validatePayoutDetails,
 } from '@/features/send/utils';
 import { PayoutStatusDisplay, NoInvoiceDisplay } from '@/features/send/components/PayoutStatus';
 import { StatusStepper } from '@/features/send/components/StatusStepper';
 import { CopyButton } from '@/components/shared/CopyButton';
+import { LimitExceededAlert } from '@/components/shared/LimitExceededAlert';
+import { DepositPayment } from '@/features/send/components/DepositPayment';
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess: () => void;
+}
+
+/** Whether the form asks for a typed recipient name: always where there is no name lookup, and
+ * as a fallback when the lookup could not confirm one (the engine needs a name for a bank payout). */
+function asksForName(country: Country, lookup: NameLookup): boolean {
+  return country.requiresAccountName || lookup.status === 'not_found' || lookup.status === 'unavailable';
+}
+
+/**
+ * True when the API refused a payout funded by a deposit because the platform has not switched it
+ * on for this account (403 "... deposit are not enabled for this account").
+ */
+function isDepositNotEnabled(error: unknown): boolean {
+  if (!axios.isAxiosError(error) || error.response?.status !== 403) return false;
+  const message = (error.response.data as { error?: { message?: unknown } } | undefined)?.error?.message;
+  return typeof message === 'string' && /not enabled|not available/i.test(message);
+}
+
+const DEPOSIT_NOT_ENABLED_MESSAGE =
+  "Paying on-chain isn't switched on for your account yet. Pay with Bitcoin or a wallet balance instead, or contact BitSpenda support to turn it on.";
+
+/** The recipient name sent with the payout and shown on the confirm step. */
+function recipientNameFor(country: Country, lookup: NameLookup, typed: string): string {
+  if (lookup.status === 'found') return lookup.name;
+  return asksForName(country, lookup) ? typed.trim() : '';
 }
 
 export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
@@ -68,6 +106,8 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
   const [step, setStep] = useState<Step>('form');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  // A refusal by the account's limits (422 LIMIT_EXCEEDED), shown with its own heading.
+  const [limitError, setLimitError] = useState('');
 
   // Refs
   const onSuccessRef = useRef(onSuccess);
@@ -81,11 +121,27 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
   // Form state
   const [selectedCountry, setSelectedCountry] = useState<Country>(SUPPORTED_COUNTRIES[0]);
   const [countryDropdownOpen, setCountryDropdownOpen] = useState(false);
+  // The destinations this tenant can pay out to (its payout markets); null while loading.
+  const [countries, setCountries] = useState<Country[] | null>(null);
   const [amount, setAmount] = useState('');
   const [accountNumber, setAccountNumber] = useState('');
   const [accountName, setAccountName] = useState('');
   const [bankCode, setBankCode] = useState('');
   const [network, setNetwork] = useState('');
+
+  // Paying from a stablecoin balance: 'USDT' or 'USDC'; empty pays over Lightning.
+  const [fundingAsset, setFundingAsset] = useState('');
+  const [stableBalances, setStableBalances] = useState<StablecoinBalance[]>([]);
+  // Stablecoins are on for this account (the balances endpoint answered with wallets).
+  const [stablecoinsOn, setStablecoinsOn] = useState(false);
+  // Paying on-chain: the payout is funded by a USDT or USDC deposit to an address the API hands out.
+  const [onChain, setOnChain] = useState(false);
+  const [depositAsset, setDepositAsset] = useState<DepositAsset>('USDT');
+  const [depositChain, setDepositChain] = useState<DepositChain>('TRON');
+  // The API said paying on-chain is not switched on for this account (403).
+  const [depositRefused, setDepositRefused] = useState(false);
+  // The coins the platform lets this account pay on-chain with (deposit_payout_enabled on its balance).
+  const [depositAssets, setDepositAssets] = useState<DepositAsset[]>([]);
 
   // Bank state (Nigeria only)
   const [banks, setBanks] = useState<Bank[]>([]);
@@ -104,6 +160,12 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
 
   // Computed values
   const selectedBank = banks.find((b) => b.code === bankCode);
+  // The account holder's name, looked up for Nigeria bank and Ghana mobile money recipients.
+  const nameLookup = useNameLookup(open, selectedCountry, accountNumber, bankCode, network);
+  // A typed name: always for countries without a lookup, and as a fallback when the lookup
+  // could not confirm a name (the engine needs one for a bank payout).
+  const askForName = asksForName(selectedCountry, nameLookup);
+  const recipientName = recipientNameFor(selectedCountry, nameLookup, accountName);
   const filteredBanks = bankSearch
     ? banks.filter((b) => b.name.toLowerCase().includes(bankSearch.toLowerCase()))
     : banks;
@@ -112,12 +174,17 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
   const resetForm = () => {
     setStep('form');
     setError('');
+    setLimitError('');
     setSelectedCountry(SUPPORTED_COUNTRIES[0]);
     setAmount('');
     setAccountNumber('');
     setAccountName('');
     setBankCode('');
     setNetwork(SUPPORTED_COUNTRIES[0].network || '');
+    setFundingAsset('');
+    setOnChain(false);
+    setDepositAsset('USDT');
+    setDepositChain('TRON');
     setQuote(null);
     setResult(null);
     setTimeLeft(null);
@@ -137,8 +204,13 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
         setAccountName(draft.accountName);
         setBankCode(draft.bankCode);
         setNetwork(draft.network);
+        setFundingAsset(draft.fundingAsset ?? '');
+        setOnChain(draft.funding === 'deposit');
+        setDepositAsset(draft.depositAsset ?? 'USDT');
+        setDepositChain(draft.depositChain ?? 'TRON');
         setQuote(draft.quote);
         setError('');
+        setLimitError('');
 
         if (draft.result?.id) {
           payoutsApi.getPayout(draft.result.id)
@@ -165,7 +237,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
       return;
     }
 
-    const draftKey = `${step}-${selectedCountry.code}-${amount}-${accountNumber}-${result?.id || ''}-${result?.status || ''}`;
+    const draftKey = `${step}-${selectedCountry.code}-${amount}-${accountNumber}-${fundingAsset}-${onChain ? `${depositAsset}:${depositChain}` : ''}-${result?.id || ''}-${result?.status || ''}`;
     saveDraftIfChanged({
       step,
       countryCode: selectedCountry.code,
@@ -174,10 +246,79 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
       accountName,
       bankCode,
       network,
+      fundingAsset,
+      funding: onChain ? 'deposit' : undefined,
+      depositAsset,
+      depositChain,
       quote,
       result,
     }, draftKey);
-  }, [step, selectedCountry.code, amount, accountNumber, accountName, bankCode, network, quote, result, clearDraft, saveDraftIfChanged]);
+  }, [step, selectedCountry.code, amount, accountNumber, accountName, bankCode, network, fundingAsset, onChain, depositAsset, depositChain, quote, result, clearDraft, saveDraftIfChanged]);
+
+  // The countries offered come from the tenant's payout markets. If the list can't be loaded
+  // (an older API without it), every built-in country is offered and the API checks the quote.
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    marketsApi.getPayoutMarkets().then(
+      (markets) => active && setCountries(payoutCountries(markets)),
+      () => active && setCountries(SUPPORTED_COUNTRIES),
+    );
+    return () => {
+      active = false;
+    };
+  }, [open]);
+
+  // A selected (or restored) country the tenant can't pay out to falls back to the first one offered.
+  useEffect(() => {
+    if (!countries || countries.length === 0 || step !== 'form') return;
+    const current = countries.find((c) => c.code === selectedCountry.code);
+    if (current) {
+      if (current !== selectedCountry) setSelectedCountry(current);
+      return;
+    }
+    setSelectedCountry(countries[0]);
+    setNetwork(countries[0].network || '');
+    setBankCode('');
+  }, [countries, selectedCountry, step]);
+
+  // The stablecoin wallets a payout can be paid from: those the platform allows payouts from
+  // (a balance without the flag is not allowed). Any failure (stablecoins not enabled answers 403)
+  // just leaves Lightning as the only way to pay.
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    stablecoinApi.getStablecoinBalances().then(
+      (balances) => {
+        if (!active) return;
+        const payable = balances.filter((b) => b.payout_enabled === true);
+        setStableBalances(payable);
+        setStablecoinsOn(balances.length > 0);
+        const onChainAssets = depositPayoutAssets(balances);
+        setDepositAssets(onChainAssets);
+        // Paying on-chain needs a coin it is switched on for; a restored draft without one falls back to Bitcoin.
+        if (onChainAssets.length === 0) setOnChain(false);
+        else {
+          // A coin that is not switched on moves to one that is, and the network with it.
+          setDepositAsset((asset) => (onChainAssets.includes(asset) ? asset : onChainAssets[0]));
+          setDepositChain((chain) => (onChainAssets.some((a) => chainCarries(chain, a)) ? chain : defaultChainFor(onChainAssets[0])));
+        }
+        // A restored draft may name a wallet that is no longer allowed: fall back to Bitcoin.
+        setFundingAsset((asset) => (asset && !payable.some((b) => b.asset === asset) ? '' : asset));
+      },
+      () => {
+        if (!active) return;
+        setStableBalances([]);
+        setStablecoinsOn(false);
+        setDepositAssets([]);
+        setFundingAsset('');
+        setOnChain(false);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   // Load banks when Nigeria is selected
   useEffect(() => {
@@ -204,7 +345,6 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
     const updateTimer = () => {
       const remaining = Math.max(0, Math.floor((new Date(quote.expires_at!).getTime() - Date.now()) / 1000));
       setTimeLeft(remaining);
-      if (remaining <= 0) setError('Quote has expired. Please go back and get a new quote.');
     };
 
     updateTimer();
@@ -312,6 +452,15 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
     onOpenChange(false);
   };
 
+  // Cancel before anything is sent (the details or the quote): nothing to undo on the API, the
+  // quote just lapses. The draft is dropped so the sheet opens empty next time; closing with the
+  // X keeps it.
+  const handleCancel = () => {
+    clearDraft();
+    resetForm();
+    handleOpenChange(false);
+  };
+
   const handleSelectCountry = (country: Country) => {
     setSelectedCountry(country);
     setCountryDropdownOpen(false);
@@ -323,67 +472,141 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
     setError('');
   };
 
+  // The recipient as entered. It goes with the quote too, so the payout is listed with the
+  // recipient's name before it is confirmed.
+  const beneficiary = (): InitializePayoutRequest['beneficiary'] => ({
+    type: selectedCountry.paymentType,
+    account_number: toPayoutAccountNumber(selectedCountry, accountNumber),
+    account_name: selectedCountry.requiresAccountName ? accountName : recipientName || undefined,
+    bank_code: selectedCountry.code === 'NG' ? bankCode : undefined,
+    country: selectedCountry.code,
+    network: selectedCountry.paymentType === 'mobile_money' ? (selectedCountry.network || network) : undefined,
+  });
+
   const handleGetQuote = async () => {
     const validationError = validatePayoutDetails(amount, accountNumber, accountName, bankCode, network, selectedCountry);
     if (validationError) {
       setError(validationError);
       return;
     }
-
-    setLoading(true);
-    setError('');
-
-    try {
-      const quoteResult = await payoutsApi.createQuote({
-        from_asset: 'BTC',
-        to_currency: selectedCountry.currency,
-        country: selectedCountry.code,
-        source: 'onchain',
-        chain: 'lightning',
-        settlement_amount: amount,
-        settlement_currency: selectedCountry.currency,
-      });
-      setTimeLeft(null);
-      setQuote(quoteResult);
-      setStep('confirm');
-    } catch (err) {
-      setError(getErrorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleConfirm = async () => {
-    if (!quote || timeLeft === 0) {
-      setError('Quote has expired. Please go back and get a new quote.');
+    // The name lookup could not confirm the account holder: the typed name stands in for it.
+    if (askForName && !selectedCountry.requiresAccountName && !accountName.trim()) {
+      setError("Enter the recipient's name as registered on the account");
       return;
     }
 
     setLoading(true);
     setError('');
+    setLimitError('');
 
     try {
-      const payoutResult = await payoutsApi.initializePayout(quote.quote_id, {
-        beneficiary: {
-          type: selectedCountry.paymentType,
-          account_number: accountNumber,
-          account_name: selectedCountry.requiresAccountName ? accountName : undefined,
-          bank_code: selectedCountry.code === 'NG' ? bankCode : undefined,
-          country: selectedCountry.code,
-          network: selectedCountry.paymentType === 'mobile_money' ? (selectedCountry.network || network) : undefined,
-        },
-      });
-      setResult(payoutResult);
-      setStep('receipt');
+      const quoteResult = await payoutsApi.createQuote(
+        onChain
+          ? {
+              from_asset: depositAsset,
+              to_currency: selectedCountry.currency,
+              country: selectedCountry.code,
+              source: 'onchain',
+              chain: depositChain,
+              settlement_amount: amount,
+              settlement_currency: selectedCountry.currency,
+              funding: 'deposit',
+              beneficiary: beneficiary(),
+            }
+          : fundingAsset
+          ? {
+              from_asset: fundingAsset,
+              to_currency: selectedCountry.currency,
+              country: selectedCountry.code,
+              source: 'offchain',
+              settlement_amount: amount,
+              settlement_currency: selectedCountry.currency,
+              funding: 'balance',
+              beneficiary: beneficiary(),
+            }
+          : {
+              from_asset: 'BTC',
+              to_currency: selectedCountry.currency,
+              country: selectedCountry.code,
+              source: 'onchain',
+              chain: 'lightning',
+              settlement_amount: amount,
+              settlement_currency: selectedCountry.currency,
+              beneficiary: beneficiary(),
+            },
+      );
+      setTimeLeft(null);
+      setQuote(quoteResult);
+      setStep('confirm');
     } catch (err) {
-      setError(getErrorMessage(err));
+      showError(err);
     } finally {
       setLoading(false);
     }
   };
 
+  // The API's refusal, in the flow: limits get their own notice with the API's message; paying
+  // on-chain not being switched on for the account is explained and the option is turned off.
+  const showError = (err: unknown) => {
+    if (isLimitExceeded(err)) {
+      setLimitError(getErrorMessage(err));
+    } else if (onChain && isDepositNotEnabled(err)) {
+      setDepositRefused(true);
+      setOnChain(false);
+      setStep('form');
+      setError(DEPOSIT_NOT_ENABLED_MESSAGE);
+    } else {
+      setError(getErrorMessage(err));
+    }
+  };
+
+  const handleConfirm = async () => {
+    // An expired quote is refreshed from the confirm step instead (Get new quote).
+    if (!quote || timeLeft === 0) return;
+
+    setLoading(true);
+    setError('');
+    setLimitError('');
+
+    try {
+      // A deposit-funded quote is initialized like a Lightning one; the API answers with the deposit address.
+      const pay = fundingAsset && !onChain ? payoutsApi.payFromBalance : payoutsApi.initializePayout;
+      const payoutResult = await pay(quote.quote_id, { beneficiary: beneficiary() });
+      setResult(payoutResult);
+      setStep('receipt');
+    } catch (err) {
+      showError(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // After an expired or failed on-chain payout: back to the form with the same details, for a new quote.
+  const handleStartAgain = () => {
+    clearDraft();
+    setResult(null);
+    setQuote(null);
+    setError('');
+    setLimitError('');
+    setTimeLeft(null);
+    setInvoiceTimeLeft(null);
+    setStep('form');
+  };
+
+  const handleSelectFunding = (choice: { asset: string; onChain: boolean }) => {
+    setFundingAsset(choice.onChain ? '' : choice.asset);
+    setOnChain(choice.onChain);
+    setError('');
+  };
+
+  const handleSelectDepositAsset = (asset: DepositAsset) => {
+    setDepositAsset(asset);
+    if (!chainCarries(depositChain, asset)) setDepositChain(defaultChainFor(asset));
+  };
+
   const handleBack = () => {
     setError('');
+    setLimitError('');
     setTimeLeft(null);
     setStep('form');
   };
@@ -398,6 +621,9 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
     handleOpenChange(false);
   };
 
+  // The payout is paid by an on-chain deposit: its receipt is the deposit address and status.
+  const isDepositResult = result?.funding === 'deposit' || (onChain && !!result);
+
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetContent className="overflow-y-auto" preventClose>
@@ -405,7 +631,7 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
           <SheetTitle>
             {step === 'form' && 'Send Money'}
             {step === 'confirm' && 'Confirm Payout'}
-            {step === 'receipt' && 'Receipt'}
+            {step === 'receipt' && (isDepositResult && result?.status === 'awaiting_deposit' ? 'Pay on-chain' : 'Receipt')}
           </SheetTitle>
           <SheetDescription>
             {step === 'form' && 'Send money to bank accounts or mobile wallets'}
@@ -425,10 +651,25 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
               {error}
             </div>
           )}
+          {limitError && <LimitExceededAlert message={limitError} />}
 
           {/* Form Step */}
-          {step === 'form' && (
+          {step === 'form' && countries === null && (
+            <div className="flex justify-center py-8" role="status" aria-label="Loading destinations">
+              <LoadingSpinner />
+            </div>
+          )}
+          {step === 'form' && countries?.length === 0 && (
+            <div className="rounded-lg border p-4 text-sm">
+              <p className="font-medium">No payout destinations yet</p>
+              <p className="mt-1 text-muted-foreground">
+                Your account can't pay out to a bank or mobile money in any country yet. Contact BitSpenda support to add the countries you need.
+              </p>
+            </div>
+          )}
+          {step === 'form' && !!countries?.length && (
             <FormStep
+              countries={countries}
               selectedCountry={selectedCountry}
               countryDropdownOpen={countryDropdownOpen}
               setCountryDropdownOpen={setCountryDropdownOpen}
@@ -443,6 +684,17 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
               setBankCode={setBankCode}
               network={network}
               setNetwork={setNetwork}
+              fundingAsset={fundingAsset}
+              onChain={onChain}
+              onSelectFunding={handleSelectFunding}
+              stablecoinsOn={stablecoinsOn}
+              depositRefused={depositRefused}
+              depositAssets={depositAssets}
+              depositAsset={depositAsset}
+              onSelectDepositAsset={handleSelectDepositAsset}
+              depositChain={depositChain}
+              setDepositChain={setDepositChain}
+              stableBalances={stableBalances}
               banksLoading={banksLoading}
               banksError={banksError}
               retryBanks={() => setBanksNonce((n) => n + 1)}
@@ -451,9 +703,11 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
               bankSearch={bankSearch}
               setBankSearch={setBankSearch}
               bankDropdownOpen={bankDropdownOpen}
+              nameLookup={nameLookup}
               setBankDropdownOpen={setBankDropdownOpen}
               loading={loading}
               handleGetQuote={handleGetQuote}
+              handleCancel={handleCancel}
             />
           )}
 
@@ -464,22 +718,41 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
               selectedCountry={selectedCountry}
               accountNumber={accountNumber}
               accountName={accountName}
+              nameLookup={nameLookup}
               selectedBank={selectedBank}
               network={network}
+              fundingAsset={fundingAsset}
+              fundingAvailable={stableBalances.find((b) => b.asset === fundingAsset)?.available}
+              deposit={onChain ? { asset: depositAsset, chain: depositChain } : null}
               loading={loading}
               timeLeft={timeLeft}
               handleBack={handleBack}
               handleConfirm={handleConfirm}
+              handleRefreshQuote={handleGetQuote}
+              handleCancel={handleCancel}
             />
           )}
 
           {/* Receipt Step */}
-          {step === 'receipt' && result && (
+          {step === 'receipt' && result && isDepositResult && (
+            <DepositPayment
+              result={result}
+              asset={depositAsset}
+              currencySymbol={selectedCountry.currencySymbol}
+              accountNumber={accountNumber}
+              isPolling={isPolling}
+              onStartAgain={handleStartAgain}
+              onDone={handleDone}
+              onCancel={handleCancelPayment}
+            />
+          )}
+          {step === 'receipt' && result && !isDepositResult && (
             <ReceiptStep
               result={result}
               selectedCountry={selectedCountry}
               accountNumber={accountNumber}
               selectedBank={selectedBank}
+              fromBalance={!!fundingAsset}
               invoiceTimeLeft={invoiceTimeLeft}
               isPolling={isPolling}
               handleCancelPayment={handleCancelPayment}
@@ -495,6 +768,8 @@ export function CreatePayoutSheet({ open, onOpenChange, onSuccess }: Props) {
 
 // Sub-components for each step
 interface FormStepProps {
+  nameLookup: NameLookup;
+  countries: Country[];
   selectedCountry: Country;
   countryDropdownOpen: boolean;
   setCountryDropdownOpen: (open: boolean) => void;
@@ -509,6 +784,20 @@ interface FormStepProps {
   setBankCode: (code: string) => void;
   network: string;
   setNetwork: (network: string) => void;
+  fundingAsset: string;
+  onChain: boolean;
+  onSelectFunding: (choice: { asset: string; onChain: boolean }) => void;
+  /** Stablecoins are on for the account: paying on-chain is offered. */
+  stablecoinsOn: boolean;
+  /** The API refused paying on-chain for this account; the option stays visible but off. */
+  depositRefused: boolean;
+  /** The coins paying on-chain is switched on for; the option is offered only when there is one. */
+  depositAssets: DepositAsset[];
+  depositAsset: DepositAsset;
+  onSelectDepositAsset: (asset: DepositAsset) => void;
+  depositChain: DepositChain;
+  setDepositChain: (chain: DepositChain) => void;
+  stableBalances: StablecoinBalance[];
   banksLoading: boolean;
   banksError: boolean;
   retryBanks: () => void;
@@ -520,9 +809,12 @@ interface FormStepProps {
   setBankDropdownOpen: (open: boolean) => void;
   loading: boolean;
   handleGetQuote: () => void;
+  handleCancel: () => void;
 }
 
 function FormStep({
+  nameLookup,
+  countries,
   selectedCountry,
   countryDropdownOpen,
   setCountryDropdownOpen,
@@ -537,6 +829,17 @@ function FormStep({
   setBankCode,
   network,
   setNetwork,
+  fundingAsset,
+  onChain,
+  onSelectFunding,
+  stablecoinsOn,
+  depositRefused,
+  depositAssets,
+  depositAsset,
+  onSelectDepositAsset,
+  depositChain,
+  setDepositChain,
+  stableBalances,
   banksLoading,
   banksError,
   retryBanks,
@@ -548,9 +851,76 @@ function FormStep({
   setBankDropdownOpen,
   loading,
   handleGetQuote,
+  handleCancel,
 }: FormStepProps) {
+  const askForName = asksForName(selectedCountry, nameLookup);
   return (
     <div className="space-y-4">
+      {/* Pay from: which wallet funds the payout, or an on-chain deposit. Shown once stablecoins are on. */}
+      {(stableBalances.length > 0 || stablecoinsOn) && (
+        <div className="space-y-2">
+          <span className="text-sm font-medium" id="payout-funding-label">Pay from</span>
+          <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-labelledby="payout-funding-label">
+            {[
+              { key: 'btc', asset: '', onChain: false, title: 'Bitcoin', detail: 'Pay a Lightning invoice', disabled: false },
+              ...stableBalances.map((b) => ({ key: b.asset, asset: b.asset, onChain: false, title: `${b.asset} wallet`, detail: `Available: ${formatStablecoin(b.available, b.asset)}`, disabled: !isPositiveDecimal(b.available) })),
+              ...(stablecoinsOn && depositAssets.length > 0
+                ? [{ key: 'onchain', asset: '', onChain: true, title: 'Pay on-chain', detail: depositRefused ? 'Not enabled for your account' : `${depositAssets.join(' or ')} from any wallet`, disabled: depositRefused }]
+                : []),
+            ].map((option) => {
+              const checked = option.onChain ? onChain : !onChain && fundingAsset === option.asset;
+              return (
+                <button
+                  key={option.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  disabled={option.disabled}
+                  onClick={() => onSelectFunding({ asset: option.asset, onChain: option.onChain })}
+                  className={cn(
+                    'flex items-center gap-2 p-3 border rounded-lg text-left transition-colors hover:border-primary/50 disabled:pointer-events-none disabled:opacity-50',
+                    checked ? 'border-primary bg-brand-subtle' : 'border-input'
+                  )}
+                >
+                  <div className={cn(
+                    'w-4 h-4 rounded-full border-2 flex items-center justify-center',
+                    checked ? 'border-primary' : 'border-muted-foreground'
+                  )}>
+                    {checked && <div className="w-2 h-2 rounded-full bg-primary" />}
+                  </div>
+                  <span className="font-medium text-sm">{option.title}</span>
+                  <span className="num ml-auto text-xs text-muted-foreground">{option.detail}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Paying on-chain: the coin and the network the deposit is sent on. */}
+      {onChain && (
+        <div className="space-y-4 rounded-lg border border-input p-3">
+          <OptionGroup
+            id="payout-deposit-asset"
+            label="Coin to send"
+            options={DEPOSIT_ASSETS.map((a) => ({ value: a, label: a, disabled: !depositAssets.includes(a) }))}
+            value={depositAsset}
+            onChange={(v) => onSelectDepositAsset(v as DepositAsset)}
+          />
+          <OptionGroup
+            id="payout-deposit-network"
+            label="Deposit network"
+            options={DEPOSIT_CHAINS.map((c) => ({ value: c.value, label: c.label, disabled: !chainCarries(c.value, depositAsset) }))}
+            value={depositChain}
+            onChange={(v) => setDepositChain(v as DepositChain)}
+          />
+          <p className="text-xs text-muted-foreground">
+            {depositAsset === 'USDC' && 'USDC is sent on BSC only. '}
+            You'll get a deposit address after you confirm. The payout goes out once your deposit arrives.
+          </p>
+        </div>
+      )}
+
       {/* Country Dropdown */}
       <div className="space-y-2">
         <Label htmlFor="payout-destination">Destination</Label>
@@ -575,7 +945,7 @@ function FormStep({
             <>
               <div className="fixed inset-0 z-40" onClick={() => setCountryDropdownOpen(false)} />
               <div className="absolute z-50 w-full mt-1 bg-popover border rounded-md shadow-overlay">
-                {SUPPORTED_COUNTRIES.map((country) => (
+                {countries.map((country) => (
                   <button
                     key={country.code}
                     type="button"
@@ -617,7 +987,7 @@ function FormStep({
               if (isValidAmountInput(e.target.value)) setAmount(e.target.value);
             }}
             onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
-            className="pl-10"
+            className={selectedCountry.currencySymbol.length > 1 ? 'pl-14' : 'pl-10'}
           />
         </div>
         <p className="text-xs text-muted-foreground">
@@ -748,11 +1118,13 @@ function FormStep({
           }}
           onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
           maxLength={selectedCountry.accountNumberLength}
+          aria-describedby={nameLookup.status !== 'none' ? 'payout-account-name' : undefined}
         />
+        <NameLookupStatus lookup={nameLookup} />
       </div>
 
       {/* Account Name */}
-      {selectedCountry.requiresAccountName && (
+      {askForName && (
         <div className="space-y-2">
           <Label htmlFor="payout-name">Recipient Name</Label>
           <Input
@@ -771,47 +1143,132 @@ function FormStep({
         </div>
       )}
 
-      <Button type="button" onClick={handleGetQuote} disabled={loading} className="w-full">
-        {loading ? (
-          <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            Getting Quote...
-          </>
-        ) : (
-          'Get Quote'
-        )}
-      </Button>
+      <div className="flex gap-3">
+        <Button type="button" variant="outline" onClick={handleCancel} disabled={loading} className="flex-1">
+          Cancel
+        </Button>
+        <Button type="button" onClick={handleGetQuote} disabled={loading} className="flex-1">
+          {loading ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Getting Quote...
+            </>
+          ) : (
+            'Get Quote'
+          )}
+        </Button>
+      </div>
     </div>
   );
 }
 
+/** A row of radio buttons (coin, network), styled like the other choices on the form. */
+function OptionGroup({ id, label, options, value, onChange }: {
+  id: string;
+  label: string;
+  options: { value: string; label: string; disabled?: boolean }[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <span className="text-sm font-medium" id={`${id}-label`}>{label}</span>
+      <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby={`${id}-label`}>
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            role="radio"
+            aria-checked={value === option.value}
+            disabled={option.disabled}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              'flex items-center gap-2 p-3 border rounded-lg text-left transition-colors hover:border-primary/50 disabled:pointer-events-none disabled:opacity-50',
+              value === option.value ? 'border-primary bg-brand-subtle' : 'border-input'
+            )}
+          >
+            <div className={cn(
+              'w-4 h-4 shrink-0 rounded-full border-2 flex items-center justify-center',
+              value === option.value ? 'border-primary' : 'border-muted-foreground'
+            )}>
+              {value === option.value && <div className="w-2 h-2 rounded-full bg-primary" />}
+            </div>
+            <span className="font-medium text-sm">{option.label}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** The looked-up account holder's name (or why there is none), under the account number. */
+function NameLookupStatus({ lookup }: { lookup: NameLookup }) {
+  if (lookup.status === 'none') return null;
+  return (
+    <p id="payout-account-name" aria-live="polite" className="flex items-center gap-1.5 text-xs">
+      {lookup.status === 'checking' && (
+        <span className="flex items-center gap-1.5 text-muted-foreground">
+          <Loader2 aria-hidden="true" className="h-3 w-3 animate-spin" />
+          Checking the account name…
+        </span>
+      )}
+      {lookup.status === 'found' && <span className="font-medium text-positive">{lookup.name}</span>}
+      {lookup.status === 'not_found' && <span className="text-negative">We couldn't confirm the name for this account. Check the number.</span>}
+      {lookup.status === 'invalid' && <span className="text-negative">{lookup.message}</span>}
+      {lookup.status === 'unavailable' && <span className="text-muted-foreground">Name check unavailable. You can still continue.</span>}
+    </p>
+  );
+}
+
 interface ConfirmStepProps {
+  handleCancel: () => void;
   quote: Payout;
   selectedCountry: Country;
   accountNumber: string;
   accountName: string;
+  nameLookup: NameLookup;
   selectedBank: Bank | undefined;
   network: string;
+  fundingAsset: string;
+  fundingAvailable: string | undefined;
+  /** Paying on-chain: the coin and network chosen on the form. */
+  deposit: { asset: DepositAsset; chain: DepositChain } | null;
   loading: boolean;
   timeLeft: number | null;
   handleBack: () => void;
   handleConfirm: () => void;
+  /** Gets a fresh quote for the same details, staying on this step. */
+  handleRefreshQuote: () => void;
 }
 
 function ConfirmStep({
+  handleCancel,
   quote,
   selectedCountry,
   accountNumber,
   accountName,
+  nameLookup,
   selectedBank,
   network,
+  fundingAsset,
+  fundingAvailable,
+  deposit,
   loading,
   timeLeft,
   handleBack,
   handleConfirm,
+  handleRefreshQuote,
 }: ConfirmStepProps) {
+  const recipientName = recipientNameFor(selectedCountry, nameLookup, accountName);
+  const expired = timeLeft === 0;
   return (
     <div className="space-y-4">
+      {expired && (
+        <div role="status" className="flex items-start gap-2 rounded-lg border border-border bg-muted/50 p-3 text-sm text-muted-foreground">
+          <Clock className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>This quote has expired because rates move. Get a new quote to see the current amount before you pay.</span>
+        </div>
+      )}
       <div className="text-center p-4 bg-muted/50 rounded-lg">
         <div className="text-2xl font-bold">
           {formatCurrency(quote.settlement_amount, selectedCountry.currency)}
@@ -821,14 +1278,20 @@ function ConfirmStep({
         </div>
       </div>
 
+      {deposit ? (
+        <DepositQuoteDetails quote={quote} asset={deposit.asset} chain={deposit.chain} currency={selectedCountry.currency} />
+      ) : (
       <div className="space-y-3">
         <Row label="Amount" value={formatUsd(quote.usd_amount ?? quote.amount)} />
         <Row label="Fee" value={formatUsd(quote.fees)} />
         {quote.total_amount && <Row label="Total" value={formatUsd(quote.total_amount)} bold />}
+        {fundingAsset && <Row label="Paid from" value={`${fundingAsset} wallet`} />}
+        {fundingAsset && fundingAvailable && <Row label="Available" value={formatStablecoin(fundingAvailable, fundingAsset)} />}
         {quote.exchange_rate?.rate && (
           <Row label="Exchange Rate" value={`1 USD = ${formatNumber(quote.exchange_rate.rate, 2)} ${selectedCountry.currency}`} />
         )}
       </div>
+      )}
 
       <hr className="border-border" />
 
@@ -836,6 +1299,9 @@ function ConfirmStep({
         <h4 className="text-sm font-medium">Recipient Details</h4>
         <Row label={selectedCountry.paymentType === 'bank' ? 'Account' : 'Phone'} value={accountNumber} />
         {selectedCountry.requiresAccountName && <Row label="Name" value={accountName} />}
+        {!selectedCountry.requiresAccountName && nameLookup.status !== 'none' && (
+          <Row label="Name" value={recipientName || (nameLookup.status === 'checking' ? 'Checking…' : nameLookup.status === 'unavailable' ? 'Name check unavailable' : 'Not confirmed')} />
+        )}
         {selectedBank && <Row label="Bank" value={selectedBank.name} />}
         {selectedCountry.paymentType === 'mobile_money' && (
           <Row label="Network" value={NETWORK_NAMES[selectedCountry.network || network] || network} />
@@ -846,19 +1312,62 @@ function ConfirmStep({
         <Button type="button" variant="outline" onClick={handleBack} disabled={loading} className="flex-1">
           Back
         </Button>
-        <Button type="button" onClick={handleConfirm} disabled={loading || timeLeft === 0} className="flex-1">
+        <Button type="button" onClick={expired ? handleRefreshQuote : handleConfirm} disabled={loading} className="flex-1">
           {loading ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Processing...
+              {expired ? 'Getting quote...' : 'Processing...'}
             </>
-          ) : timeLeft === 0 ? (
-            'Quote Expired'
+          ) : expired ? (
+            <>
+              <RefreshCw className="mr-2 h-4 w-4" aria-hidden />
+              Get new quote
+            </>
+          ) : deposit ? (
+            'Get deposit address'
+          ) : fundingAsset ? (
+            'Pay from balance'
           ) : (
             'Generate Invoice'
           )}
         </Button>
       </div>
+      <div className="text-center">
+        <Button type="button" variant="ghost" size="sm" onClick={handleCancel} disabled={loading} className="text-muted-foreground">
+          Cancel payout
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The terms of a quote paid by an on-chain deposit. The amount to send is shown exactly as the API
+ * returned it (to the coin's 6 decimals) and can be copied: it is what must arrive.
+ */
+function DepositQuoteDetails({ quote, asset, chain, currency }: { quote: Payout; asset: string; chain: DepositChain; currency: string }) {
+  const amountToSend = quote.amount_to_send ?? quote.total_amount ?? quote.amount;
+  const rate = quote.customer_rate
+    ? `1 ${asset} = ${formatNumber(quote.customer_rate, 2)} ${currency}`
+    : quote.exchange_rate?.rate
+      ? `1 USD = ${formatNumber(quote.exchange_rate.rate, 2)} ${currency}`
+      : null;
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <span className="text-muted-foreground">Amount to send</span>
+        <span className="flex items-center gap-1">
+          <span className="num font-mono font-semibold" data-testid="quote-amount-to-send">{amountToSend}</span>
+          <span className="font-medium">{asset}</span>
+          <CopyButton value={amountToSend} label="Amount to send" />
+        </span>
+      </div>
+      <Row label="Fee" value={formatStablecoin(quote.fees, asset)} />
+      {rate && <Row label="Rate" value={rate} />}
+      <Row label="Network" value={depositChainLabel(chain)} />
+      <p className="text-xs text-muted-foreground">
+        The fee is included in the amount to send. Send exactly this amount; network fees from your wallet come on top.
+      </p>
     </div>
   );
 }
@@ -868,6 +1377,8 @@ interface ReceiptStepProps {
   selectedCountry: Country;
   accountNumber: string;
   selectedBank: Bank | undefined;
+  /** Paid from a stablecoin balance: there is no Lightning invoice to show or wait for. */
+  fromBalance: boolean;
   invoiceTimeLeft: number | null;
   isPolling: boolean;
   handleCancelPayment: () => void;
@@ -880,6 +1391,7 @@ function ReceiptStep({
   selectedCountry,
   accountNumber,
   selectedBank,
+  fromBalance,
   invoiceTimeLeft,
   isPolling,
   handleCancelPayment,
@@ -887,16 +1399,17 @@ function ReceiptStep({
   handleDone,
 }: ReceiptStepProps) {
   const showTryAgain = ['failed', 'expired', 'cancelled'].includes(result.status) ||
-    (!result.customer_invoice && !['completed', 'processing', 'awaiting_payment'].includes(result.status));
+    (!fromBalance && !result.customer_invoice && !['completed', 'processing', 'awaiting_payment'].includes(result.status));
+  const hasStatusDisplay = ['completed', 'failed', 'processing', 'expired'].includes(result.status);
 
   return (
     <div className="space-y-4">
-      <StatusStepper status={result.status} hasInvoice={!!result.customer_invoice} />
+      {!fromBalance && <StatusStepper status={result.status} hasInvoice={!!result.customer_invoice} />}
 
-      {/* Status displays */}
-      {['completed', 'failed', 'processing', 'expired'].includes(result.status) && (
+      {/* Status displays. A payout paid from a balance is in progress until it completes or fails. */}
+      {(hasStatusDisplay || fromBalance) && (
         <PayoutStatusDisplay
-          status={result.status}
+          status={hasStatusDisplay ? result.status : 'processing'}
           result={result}
           currencySymbol={selectedCountry.currencySymbol}
           accountNumber={accountNumber}
@@ -984,7 +1497,7 @@ function ReceiptStep({
       )}
 
       {/* No invoice generated */}
-      {!result.customer_invoice && !['completed', 'failed', 'processing', 'expired'].includes(result.status) && (
+      {!fromBalance && !result.customer_invoice && !hasStatusDisplay && (
         <NoInvoiceDisplay />
       )}
 

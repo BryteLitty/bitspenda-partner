@@ -132,8 +132,8 @@ export async function setupTOTP(): Promise<TOTPSetupResponse> {
   return response.data;
 }
 
-export async function verifyTOTPSetup(code: string): Promise<void> {
-  await apiClient.post('/tenant/mfa/totp/verify', { code });
+export async function verifyTOTPSetup(code: string, confirmation?: Confirmation): Promise<void> {
+  await apiClient.post('/tenant/mfa/totp/verify', { code, ...confirmation });
 }
 
 export async function disableTOTP(password: string): Promise<void> {
@@ -153,12 +153,35 @@ export async function listPasskeys(): Promise<{ passkeys: PasskeyItem[] }> {
   return response.data;
 }
 
-export async function registerPasskeyStart(): Promise<{
+/**
+ * Proof that a change to the admin's sign-in methods (adding or removing a passkey, turning on
+ * two-factor) is theirs: a passkey assertion when the account has a passkey, otherwise the password.
+ */
+export interface Confirmation {
+  password?: string;
+  passkey_assertion?: object;
+}
+
+/** Asks the browser for a passkey assertion against a fresh challenge, for a Confirmation. */
+export async function confirmWithPasskey(): Promise<Confirmation> {
+  const response = await apiClient.get<{ options: unknown }>('/tenant/passkeys/action-challenge');
+  const rawOptions = response.data.options as Record<string, unknown>;
+  const serverOptions = ('publicKey' in rawOptions && rawOptions.publicKey ? rawOptions.publicKey : rawOptions) as Record<string, unknown>;
+  if (!('challenge' in serverOptions)) throw new Error('Invalid options format from server');
+  const credential = await navigator.credentials.get({
+    publicKey: prepareCredentialRequestOptions(serverOptions as unknown as PublicKeyCredentialRequestOptions),
+  });
+  if (!credential || !(credential instanceof PublicKeyCredential)) throw new Error('Passkey confirmation failed');
+  return { passkey_assertion: serializeAssertionResponse(credential) };
+}
+
+export async function registerPasskeyStart(confirmation?: Confirmation): Promise<{
   options: PublicKeyCredentialCreationOptions;
   session_data: string;
 }> {
   const response = await apiClient.post<{ options: unknown; session_data: string }>(
-    '/tenant/passkeys/register/start'
+    '/tenant/passkeys/register/start',
+    confirmation ?? {}
   );
 
   const rawOptions = response.data.options as Record<string, unknown>;
@@ -186,8 +209,8 @@ export async function registerPasskeyFinish(
   await apiClient.post('/tenant/passkeys/register/finish', { name, attestation });
 }
 
-export async function deletePasskey(id: string): Promise<void> {
-  await apiClient.delete(`/tenant/passkeys/${id}`);
+export async function deletePasskey(id: string, confirmation?: Confirmation): Promise<void> {
+  await apiClient.delete(`/tenant/passkeys/${id}`, { data: confirmation ?? {} });
 }
 
 // Password reset
