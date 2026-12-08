@@ -257,7 +257,12 @@ test('collect: sends the request once, shows rate, fee and credit, and polls unt
   await page.goto('/wallet');
   await choose(page, 'Receive', /^Mobile money/);
   const dialog = page.getByRole('dialog');
-  // Ghana mobile money only: no country or currency to choose.
+  // Ghana mobile money only: Uganda and Kenya are shown as coming soon and cannot be picked.
+  const country = dialog.getByRole('radiogroup', { name: 'Country' });
+  await expect(country.getByRole('radio', { name: /Ghana/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(country.getByRole('radio', { name: /Uganda/ })).toBeDisabled();
+  await expect(country.getByRole('radio', { name: /Kenya/ })).toBeDisabled();
+  await expect(country.getByRole('radio', { name: /Uganda/ })).toContainText('Coming soon');
   await expect(dialog.getByLabel('Amount (GHS)')).toBeVisible();
   await expect(dialog.getByLabel('Mobile money network').getByRole('option')).toHaveText(['MTN', 'Telecel', 'AirtelTigo']);
 

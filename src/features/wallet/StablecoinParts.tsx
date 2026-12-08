@@ -22,7 +22,13 @@ import { activityLabel, compareDecimals, formatStablecoin, ghanaPhone, isPositiv
 import { cn } from '@/lib/utils';
 import type { Stablecoins } from './useStablecoins';
 
-// Collections exist for Ghana mobile money only.
+// Collections exist for Ghana mobile money only. Uganda and Kenya are shown, greyed out, as
+// coming next; switch one on here once the engine can collect there.
+const COLLECTION_COUNTRIES = [
+  { value: 'GH', label: '🇬🇭 Ghana' },
+  { value: 'UG', label: '🇺🇬 Uganda', disabled: true, note: 'Coming soon' },
+  { value: 'KE', label: '🇰🇪 Kenya', disabled: true, note: 'Coming soon' },
+];
 const COLLECTION_COUNTRY = 'GH';
 const COLLECTION_CURRENCY = 'GHS';
 const MOMO_NETWORKS = [
@@ -47,7 +53,7 @@ function FormError({ message }: { message: string }) {
   );
 }
 
-function Choice({ label, options, value, onChange }: { label: string; options: { value: string; label: string }[]; value: string; onChange: (value: string) => void }) {
+function Choice({ label, options, value, onChange }: { label: string; options: { value: string; label: string; disabled?: boolean; note?: string }[]; value: string; onChange: (value: string) => void }) {
   return (
     <div className="space-y-2">
       <span className="text-sm font-medium">{label}</span>
@@ -58,10 +64,17 @@ function Choice({ label, options, value, onChange }: { label: string; options: {
             type="button"
             role="radio"
             aria-checked={value === option.value}
+            disabled={option.disabled}
+            title={option.disabled ? option.note : undefined}
             onClick={() => onChange(option.value)}
-            className={cn('flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors', value === option.value ? 'bg-glass-control-active text-foreground shadow-card ring-1 ring-input' : 'text-muted-foreground hover:text-foreground')}
+            className={cn(
+              'flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+              value === option.value ? 'bg-glass-control-active text-foreground shadow-card ring-1 ring-input' : 'text-muted-foreground hover:text-foreground',
+              option.disabled && 'cursor-not-allowed opacity-50 hover:text-muted-foreground',
+            )}
           >
             {option.label}
+            {option.disabled && option.note && <span className="ml-1.5 text-xs font-normal">· {option.note}</span>}
           </button>
         ))}
       </div>
@@ -438,6 +451,7 @@ function CollectDialog({ balances, onClose, onCreated }: { balances: StablecoinB
           <form onSubmit={submit} className="contents">
             <DialogBody className="space-y-4">
               {error && <FormError message={error} />}
+              <Choice label="Country" options={COLLECTION_COUNTRIES} value={COLLECTION_COUNTRY} onChange={() => {}} />
               {balances.length > 1 && <Choice label="Receive in" options={balances.map((b) => ({ value: b.asset, label: b.asset }))} value={asset} onChange={setAsset} />}
               <div className="space-y-2">
                 <Label htmlFor="collect-amount">Amount ({COLLECTION_CURRENCY})</Label>
