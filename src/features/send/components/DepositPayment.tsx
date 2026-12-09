@@ -71,6 +71,9 @@ export function DepositPayment({ result, asset: chosenAsset, currencySymbol, acc
   // The exact amount, as the API returned it: never rounded, it is what must arrive.
   const amountToSend = result.amount_to_send ?? result.total_amount ?? result.amount;
   const credit = result.deposit_credit;
+  // Part of the amount has arrived: say so, and how much is still missing.
+  const received = Number(result.amount_received ?? 0) > 0 ? result.amount_received : undefined;
+  const remaining = received && Number(result.amount_remaining ?? 0) > 0 ? result.amount_remaining : undefined;
 
   return (
     <div className="space-y-4">
@@ -122,6 +125,15 @@ export function DepositPayment({ result, asset: chosenAsset, currencySymbol, acc
             </>
           ) : (
             <p className="text-sm text-muted-foreground">The deposit address is on its way. This updates on its own.</p>
+          )}
+
+          {received && remaining && (
+            <div role="status" data-testid="payout-partial-deposit" className="rounded-lg border border-warning/25 bg-warning-subtle p-3 text-sm text-warning-subtle-foreground">
+              <p className="font-medium">
+                We received <span className="num">{received}</span> {asset}. Send <span className="num">{remaining}</span> {asset} more to complete this payout.
+              </p>
+              <p className="mt-1 text-xs">Send the rest to the same address before the deposit window closes. The payout goes out once the full amount has arrived.</p>
+            </div>
           )}
 
           <div className="space-y-2">

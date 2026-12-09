@@ -32,6 +32,9 @@ export interface Payout {
   funding?: PayoutFunding;
   /** Deposit-funded only: the exact amount of the asset to send, to the asset's smallest unit (6 decimals). */
   amount_to_send?: string;
+  /** A deposit-funded payout paid in parts: what has arrived so far and what is still missing. */
+  amount_received?: string;
+  amount_remaining?: string;
   /** Deposit-funded only: where to send it, and on which network ("tron" or "bsc"). */
   deposit_address?: string;
   deposit_chain?: string;
