@@ -87,6 +87,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto(path);
       await expect(page.getByRole('heading', { name: heading, exact: true }).first()).toBeVisible();
       if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/);
+      // The wallet opens on All, which has no pages: check the paged Deposits list.
+      if (path === '/wallet') await page.getByRole('tab', { name: /^Deposits/ }).click();
 
       // The page background stays the neutral base: no orange glow.
       const base = await page.locator('body').evaluate((el) => getComputedStyle(el).backgroundColor);

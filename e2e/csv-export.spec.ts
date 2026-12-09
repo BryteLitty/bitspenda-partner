@@ -127,6 +127,7 @@ test('Transactions: exports the filtered rows with machine-readable, injection-g
 test('Wallet: exports the current tab’s loaded rows', async ({ page }) => {
   await patchList(page, '/tenant/wallet/invoices', (body) => { body.data[0].description = INJECTED; });
   await page.goto('/wallet');
+  await page.getByRole('tab', { name: /^Deposits/ }).click(); // the wallet opens on All; export is per kind
   const exportButton = page.getByRole('button', { name: 'Export CSV' });
   await expect(exportButton).toBeEnabled();
   // 14 deposits on the server, 10 loaded on this page.
@@ -164,6 +165,7 @@ test('Wallet: export is disabled while a page change is loading or has failed (n
     await route.fulfill({ status: 500, json: { error: { code: 'INTERNAL', message: 'Mock page 2 failure' } } });
   });
   await page.goto('/wallet');
+  await page.getByRole('tab', { name: /^Deposits/ }).click(); // the wallet opens on All; export is per kind
   const exportButton = page.getByRole('button', { name: 'Export CSV' });
   await expect(exportButton).toBeEnabled();
 
@@ -177,6 +179,7 @@ test('Wallet: export is disabled while a page change is loading or has failed (n
 
 test('Wallet: after a successful page change, the export holds that page', async ({ page }) => {
   await page.goto('/wallet');
+  await page.getByRole('tab', { name: /^Deposits/ }).click(); // the wallet opens on All; export is per kind
   const exportButton = page.getByRole('button', { name: 'Export CSV' });
   await expect(exportButton).toBeEnabled();
   const first = await exportCsv(page);
