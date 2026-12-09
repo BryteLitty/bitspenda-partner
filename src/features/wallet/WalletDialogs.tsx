@@ -158,7 +158,7 @@ export function SendDialog({ availableSats, onClose, onSent }: { availableSats: 
 
   const outcome = result
     ? result.status === 'paid'
-      ? { icon: <CheckCircle2 className="h-7 w-7 text-positive" />, title: 'Payment sent', body: result.amount_sats ? `${formatSats(result.amount_sats)} paid.` : 'The payment completed.' }
+      ? { icon: <CheckCircle2 className="h-7 w-7 text-positive" />, title: 'Payment sent', body: result.amount_sats ? `${formatSats(result.amount_sats)} paid${(result.fee_sats ?? 0) > 0 ? `, plus a ${formatSats(result.fee_sats)} network fee` : ''}.` : 'The payment completed.' }
       : { icon: <Clock className="h-7 w-7 text-info" />, title: 'Payment in progress', body: 'The payment is on its way. Its status will update in your payments list.' }
     : null;
 
@@ -217,6 +217,7 @@ export function SendDialog({ availableSats, onClose, onSent }: { availableSats: 
                   </div>
                 </>
               )}
+              <p className="text-xs text-muted-foreground">A small Lightning network fee may be added on top. It depends on the route, so it is shown once the payment is sent.</p>
             </DialogBody>
             <DialogFooter>
               <DialogClose asChild><Button variant="outline" disabled={loading}>Cancel</Button></DialogClose>

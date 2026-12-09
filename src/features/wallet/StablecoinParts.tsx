@@ -225,6 +225,8 @@ function WithdrawDialog({ balance, networks, onClose, onSent }: { balance: Stabl
   // A refusal by the account's limits, shown with its own heading.
   const [limitError, setLimitError] = useState('');
   const [result, setResult] = useState<StablecoinWithdrawal | null>(null);
+  // The fee and total for the reviewed amount; null when the API can't quote it yet.
+  const [quote, setQuote] = useState<{ fee: string; total: string } | null>(null);
   // One reference per set of details: a retry of the same withdrawal reuses it, so a request
   // that timed out but went through is not sent twice. Changed details get a new reference.
   const submission = useRef<{ key: string; reference: string } | null>(null);
@@ -234,14 +236,26 @@ function WithdrawDialog({ balance, networks, onClose, onSent }: { balance: Stabl
   const sendAmount = amount.replace(/\.$/, '');
   const sendAddress = address.trim();
 
-  const review = (e: React.FormEvent) => {
+  const review = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!chain) return setError(`${asset} can't be withdrawn on any available network.`);
     if (!sendAddress) return setError('Enter the address to send to.');
     if (!isPositiveDecimal(sendAmount)) return setError('Enter an amount greater than zero.');
     if (compareDecimals(sendAmount, available) === 1) return setError(`That's more than your available balance of ${formatStablecoin(available, asset)}.`);
     setError('');
-    setStep('confirm');
+    setLoading(true);
+    try {
+      const quoted = await stablecoinApi.quoteStablecoinWithdrawal(asset, chain, sendAmount);
+      if (quoted && compareDecimals(quoted.total, available) === 1) {
+        return setError(`With the ${formatStablecoin(quoted.fee, asset)} fee the total is ${formatStablecoin(quoted.total, asset)}, more than your available balance of ${formatStablecoin(available, asset)}.`);
+      }
+      setQuote(quoted);
+      setStep('confirm');
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
   };
 
   const submit = async () => {
@@ -282,6 +296,8 @@ function WithdrawDialog({ balance, networks, onClose, onSent }: { balance: Stabl
               {limitError && <LimitExceededAlert message={limitError} />}
               <dl className="divide-y">
                 <DetailRow label="Amount" value={formatStablecoin(sendAmount, asset)} />
+                {quote && <DetailRow label="Fee" value={formatStablecoin(quote.fee, asset)} />}
+                {quote && <DetailRow label="Total from your balance" value={formatStablecoin(quote.total, asset)} />}
                 <DetailRow label="Network" value={networkLabel(chain)} />
                 <div className="space-y-1 py-2">
                   <dt className="text-sm text-muted-foreground">To address</dt>
@@ -291,7 +307,8 @@ function WithdrawDialog({ balance, networks, onClose, onSent }: { balance: Stabl
               <div role="note" className="flex items-start gap-2 rounded-lg border border-warning/25 bg-warning-subtle p-3 text-sm text-warning-subtle-foreground">
                 <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
                 <p>
-                  A network fee is charged on top of the amount; the fee and total are shown once the withdrawal is submitted. Check the address and network: a withdrawal can't be reversed.
+                  {!quote && 'A network fee is charged on top of the amount; the fee and total are shown once the withdrawal is submitted. '}
+                  Check the address and network: a withdrawal can't be reversed.
                 </p>
               </div>
             </DialogBody>
@@ -317,7 +334,7 @@ function WithdrawDialog({ balance, networks, onClose, onSent }: { balance: Stabl
             </DialogBody>
             <DialogFooter>
               <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
-              <Button type="submit">Review</Button>
+              <Button type="submit" disabled={loading}>{loading ? 'Checking the fee…' : 'Review'}</Button>
             </DialogFooter>
           </form>
         )}

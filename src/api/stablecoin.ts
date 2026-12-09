@@ -63,6 +63,18 @@ export async function createStablecoinWithdrawal(data: CreateStablecoinWithdrawa
   return response.data;
 }
 
+// The fee a withdrawal of the amount is charged and the total that leaves the balance. Nothing
+// is sent. null when the API has no quote yet (404): the fee then shows once it is submitted.
+export async function quoteStablecoinWithdrawal(asset: string, chain: string, amount: string): Promise<{ amount: string; fee: string; total: string } | null> {
+  try {
+    const response = await apiClient.get<{ amount: string; fee: string; total: string }>('/tenant/wallet/stablecoin-withdrawal-quote', { params: { asset, chain, amount } });
+    return response.data;
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 404) return null;
+    throw err;
+  }
+}
+
 // Withdrawals, newest first (limit at most 100)
 export async function listStablecoinWithdrawals(limit: number = 50): Promise<StablecoinWithdrawal[]> {
   const response = await apiClient.get<{ withdrawals: StablecoinWithdrawal[] }>('/tenant/wallet/stablecoin-withdrawals', { params: { limit } });
