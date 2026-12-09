@@ -18,7 +18,7 @@ import { CoinIcon, type CoinKind } from '@/components/brand/CoinIcon';
 import * as walletApi from '@/api/wallet';
 import type { Invoice, Payment } from '@/types/wallet';
 import { InvoiceQr, ReceiveDialog, SendDialog, OptionDialog, type WalletOption } from './WalletDialogs';
-import { formatSats, formatUsd, formatDateTime, satsToUsd, formatNumber, formatPercent, toNumber } from '@/lib/format';
+import { formatSats, formatUsd, formatDateTime, formatCurrency, satsToUsd, formatNumber, formatPercent, toNumber } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { csvFilename, toCsv } from '@/lib/csv';
 import { DEPOSIT_COLUMNS, PAYMENT_COLUMNS } from '@/lib/transaction-csv';
@@ -84,7 +84,7 @@ function WalletInvoiceDialog({ invoice, btcUsd, onClose }: { invoice: Invoice; b
 export function WalletPage() {
   const [invoicePage, setInvoicePage] = useState(1);
   const [paymentPage, setPaymentPage] = useState(1);
-  const [tab, setTab] = useState('deposits');
+  const [tab, setTab] = useState('all');
   const [dialog, setDialog] = useState<'receive' | 'send' | null>(null);
   // Send always asks where the money goes (local currency, or a coin); with stablecoins on,
   // Receive asks which coin or method.
@@ -177,6 +177,36 @@ export function WalletPage() {
 
   // Exports apply to the Bitcoin tabs.
   const btcTab = tab === 'deposits' || tab === 'payments';
+
+  // Every kind of wallet transaction in one list, newest first. It is built from the rows the
+  // other tabs have loaded, so it holds the most recent of each kind, not the whole history.
+  const allSources = [invoices, payments, ...(stable.enabled ? [stable.deposits, stable.withdrawals, stable.collections] : [])];
+  const allRows = [
+    ...(invoices.data?.data ?? []).map((inv) => ({
+      key: `inv-${inv.id}`, at: inv.created_at, type: 'Bitcoin deposit', detail: inv.description,
+      status: inv.status as string | null, incoming: true, amount: formatSats(inv.amount_sats), open: () => setSelectedInvoice(inv),
+    })),
+    ...(payments.data?.data ?? []).map((pay) => ({
+      key: `pay-${pay.id}`, at: pay.created_at, type: 'Bitcoin payment', detail: pay.reference,
+      status: pay.status as string | null, incoming: false, amount: formatSats(pay.amount_sats), open: () => setSelectedPayment(pay),
+    })),
+    ...(stable.enabled ? [
+      ...(stable.deposits.data ?? []).map((d) => ({
+        key: `sd-${d.id}`, at: d.credited_at, type: `${d.asset} deposit`, detail: 'On-chain deposit',
+        status: null as string | null, incoming: true, amount: formatStablecoin(d.credited, d.asset), open: undefined as (() => void) | undefined,
+      })),
+      ...(stable.withdrawals.data ?? []).map((w) => ({
+        key: `sw-${w.reference}`, at: w.created_at, type: `${w.asset} withdrawal`, detail: w.address,
+        status: w.status as string | null, incoming: false, amount: formatStablecoin(w.amount, w.asset), open: () => stable.setSelectedWithdrawal(w),
+      })),
+      ...(stable.collections.data ?? []).map((c) => ({
+        key: `sc-${c.reference}`, at: c.created_at, type: 'Mobile money collection', detail: `${c.phone} · ${formatCurrency(c.amount, c.currency)}`,
+        status: c.status as string | null, incoming: true, amount: c.status === 'failed' ? '—' : formatStablecoin(c.credited, c.asset), open: () => stable.setSelectedCollection(c),
+      })),
+    ] : []),
+  ].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+  const allLoading = allSources.some((src) => src.loading);
+  const allError = allSources.find((src) => src.error);
 
   // Exports the current tab's loaded rows (one server page).
   const current = tab === 'payments' ? payments : invoices;
@@ -319,6 +349,7 @@ export function WalletPage() {
         <Tabs value={tab} onValueChange={setTab}>
           <div className="flex flex-wrap items-end gap-x-4 gap-y-2 border-b px-5 pt-3">
             <TabsList className="mr-auto">
+              <TabsTrigger value="all">All</TabsTrigger>
               <TabsTrigger value="deposits">Deposits{invoices.data ? ` (${formatNumber(invoices.data.total)})` : ''}</TabsTrigger>
               <TabsTrigger value="payments">Payments{payments.data ? ` (${formatNumber(payments.data.total)})` : ''}</TabsTrigger>
               {stable.enabled && <StablecoinTabTriggers s={stable} />}
@@ -341,6 +372,58 @@ export function WalletPage() {
               </Button>
             </div>
           </div>
+
+          <TabsContent value="all" className="m-0">
+            {allError && allRows.length === 0 ? (
+              <ErrorState message={allError.error ?? ''} onRetry={allError.reload} />
+            ) : !allLoading && allRows.length === 0 ? (
+              <EmptyState icon={<Inbox />} title="No transactions yet" description="Money in and out of your wallet will appear here." action={<Button variant="outline" onClick={() => setDialog('receive')} disabled={frozen}>Receive</Button>} />
+            ) : (
+              <TableContainer>
+                <Table>
+                  <TableCaption hidden>All wallet transactions</TableCaption>
+                  <THead>
+                    <tr>
+                      <Th>Transaction</Th>
+                      <Th>Status</Th>
+                      <Th numeric>Amount</Th>
+                      <Th numeric className="hidden md:table-cell">Date</Th>
+                    </tr>
+                  </THead>
+                  <TBody>
+                    {allLoading && allRows.length === 0 ? (
+                      <TableSkeletonRows cols={4} rows={6} />
+                    ) : (
+                      allRows.map((row) => (
+                        <Tr key={row.key} interactive={!!row.open}>
+                          <Td>
+                            {row.open ? (
+                              <RowAction onClick={row.open} className="block font-medium">{row.type}</RowAction>
+                            ) : (
+                              <span className="font-medium">{row.type}</span>
+                            )}
+                            <p className="max-w-[18rem] truncate text-xs text-muted-foreground">{row.detail}</p>
+                          </Td>
+                          <Td>{row.status ? <StatusBadge status={row.status} /> : <span className="text-muted-foreground">Credited</span>}</Td>
+                          <Td numeric className={cn('font-medium', row.incoming && 'text-positive')}>
+                            <span className="sr-only">{row.incoming ? 'In' : 'Out'} </span>
+                            <span aria-hidden="true">{row.incoming ? '+' : '−'}</span>
+                            {row.amount}
+                          </Td>
+                          <Td numeric className="hidden text-muted-foreground md:table-cell">{formatDateTime(row.at)}</Td>
+                        </Tr>
+                      ))
+                    )}
+                  </TBody>
+                </Table>
+              </TableContainer>
+            )}
+            {allRows.length > 0 && (
+              <p className="border-t border-glass-divider px-5 py-3 text-xs text-muted-foreground">
+                Showing the most recent transactions of each kind. Use the tabs for the full list of one kind.
+              </p>
+            )}
+          </TabsContent>
 
           <TabsContent value="deposits" className="m-0">
             {invoices.error ? (
