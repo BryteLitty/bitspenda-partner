@@ -68,13 +68,15 @@ test('one wallet: Bitcoin, USDT and USDC balances side by side, and one activity
   // its USD value and its own amount.
   const money = (text: string | null) => Number((text ?? '').replace(/[^0-9.]/g, ''));
   const btcRow = balances.getByTestId('wallet-row-btc');
-  await expect(btcRow).toContainText('4,823,117 sats · 120,000 sats reserved');
+  await expect(btcRow).toContainText('4,823,117 sats');
   const btc = money(await btcRow.getByText(/^\$[\d,]+\.\d{2}$/).textContent());
+  // The total is what can be spent: money held for sends in flight is not counted or shown.
   const total = money(await balances.getByTestId('wallet-total').textContent());
-  expect(Math.abs(total - (btc + 120_000 * (btc / 4_823_117) + 120.5 + 4))).toBeLessThan(0.02);
+  expect(Math.abs(total - (btc + 120.5))).toBeLessThan(0.02);
+  await expect(balances).not.toContainText('reserved');
   await expect(balances.getByTestId('wallet-row-usdt')).toContainText('$120.50');
-  await expect(balances.getByTestId('wallet-row-usdt')).toContainText('120.50 USDT · 4.00 reserved');
-  await expect(balances.getByTestId('wallet-row-usdc')).toContainText('0.00 USDC · 0.00 reserved');
+  await expect(balances.getByTestId('wallet-row-usdt')).toContainText('120.50 USDT');
+  await expect(balances.getByTestId('wallet-row-usdc')).toContainText('0.00 USDC');
   await expect(balances.getByRole('list', { name: 'Share of available balance' })).toContainText('USDT 2.5%');
 
   // The Bitcoin tabs are still there, next to the stablecoin ones.

@@ -144,12 +144,12 @@ export function WalletPage() {
   };
 
   // Whole-wallet total in USD, for display only: Bitcoin at the current rate, stablecoins at $1.
+  // Only what can be spent is shown. Money on its way out has already left the balance (the
+  // engine reserves it when a send starts) and comes back only if the send fails; pending sends
+  // appear in the transaction list instead.
   const stableAvailable = stable.balances.reduce((sum, b) => sum + (toNumber(b.available) ?? 0), 0);
-  const stableReserved = stable.balances.reduce((sum, b) => sum + (toNumber(b.reserved) ?? 0), 0);
   const btcAvailableUsd = balance ? usd(balance.available_sats) : null;
-  const btcReservedUsd = balance ? usd(balance.reserved_sats) : null;
   const totalAvailable = stableAvailable + (btcAvailableUsd ?? 0);
-  const totalReserved = stableReserved + (btcReservedUsd ?? 0);
   const btcValued = btcAvailableUsd !== null;
   // The breakdown by asset: USD value first, then the amount in the asset itself.
   const wallets = [
@@ -161,7 +161,6 @@ export function WalletPage() {
       badge: balance && balance.status !== 'active' ? <StatusBadge status={balance.status} /> : null,
       usd: btcAvailableUsd,
       amount: balance ? formatSats(balance.available_sats) : '—',
-      reserved: balance ? formatSats(balance.reserved_sats) : '—',
     },
     ...stable.balances.map((b) => ({
       key: b.asset.toLowerCase(),
@@ -171,7 +170,6 @@ export function WalletPage() {
       badge: null,
       usd: toNumber(b.available),
       amount: formatStablecoin(b.available, b.asset),
-      reserved: formatStablecoin(b.reserved),
     })),
   ];
 
@@ -272,12 +270,10 @@ export function WalletPage() {
               </>
             ) : (
               <>
-                <p data-testid="wallet-total" className="num mt-2 font-heading text-3xl font-semibold tracking-tight sm:text-4xl">≈ {formatUsd(totalAvailable + totalReserved)}</p>
-                <p className="num mt-1 text-xs text-muted-foreground">
-                  {btcValued
-                    ? `${formatUsd(totalAvailable)} available · ${formatUsd(totalReserved)} reserved`
-                    : 'Stablecoins only: Bitcoin is not included because the USD rate is unavailable'}
-                </p>
+                <p data-testid="wallet-total" className="num mt-2 font-heading text-3xl font-semibold tracking-tight sm:text-4xl">≈ {formatUsd(totalAvailable)}</p>
+                {!btcValued && (
+                  <p className="num mt-1 text-xs text-muted-foreground">Stablecoins only: Bitcoin is not included because the USD rate is unavailable</p>
+                )}
                 {totalAvailable > 0 && (
                   <div className="mt-5">
                     <div aria-hidden="true" className="flex h-2 overflow-hidden rounded-full bg-muted">
@@ -311,7 +307,7 @@ export function WalletPage() {
                   ) : (
                     <span className="num min-w-0 text-right">
                       <span className="block font-heading text-lg font-semibold">{w.usd === null ? w.amount : formatUsd(w.usd)}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{w.usd === null ? '' : `${w.amount} · `}{w.reserved} reserved</span>
+                      <span className="block truncate text-xs text-muted-foreground">{w.usd === null ? '' : w.amount}</span>
                     </span>
                   )}
                 </li>
@@ -320,27 +316,15 @@ export function WalletPage() {
           </Card>
         </section>
       ) : (summary.loading || balance) && (
-        <section aria-label="Balances" className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+        <section aria-label="Balances" className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-2">
           <StatCard
             emphasis
             loading={summary.loading}
-            label="Available"
+            label="Balance"
             value={balance ? (usd(balance.available_sats) === null ? formatSats(balance.available_sats) : formatUsd(usd(balance.available_sats))) : '—'}
-            hint={balance ? (btcUsd ? formatSats(balance.available_sats) : 'USD rate unavailable') : undefined}
+            hint={balance ? (btcUsd ? `${formatSats(balance.available_sats)} · 1 BTC = ${formatUsd(btcUsd)}` : 'USD rate unavailable') : undefined}
             badge={balance ? <StatusBadge status={balance.status} /> : undefined}
             art={<CoinIcon kind="btc" size={32} />}
-          />
-          <StatCard
-            loading={summary.loading}
-            label="Reserved"
-            value={balance ? formatSats(balance.reserved_sats) : '—'}
-            hint={balance && btcUsd ? `≈ ${formatUsd(usd(balance.reserved_sats))} · held for pending payouts` : 'Held for pending payouts'}
-          />
-          <StatCard
-            loading={summary.loading}
-            label="Total"
-            value={balance ? formatSats(balance.total_sats) : '—'}
-            hint={balance && btcUsd ? `≈ ${formatUsd(usd(balance.total_sats))} · 1 BTC = ${formatUsd(btcUsd)}` : undefined}
           />
         </section>
       )}

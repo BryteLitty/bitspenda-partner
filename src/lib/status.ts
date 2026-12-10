@@ -41,6 +41,8 @@ const LABELS: Record<string, string> = {
   awaiting_payment: 'Awaiting payment',
   awaiting_deposit: 'Awaiting deposit',
   submitted: 'In review',
+  // A payment on its way out: its amount has already left the balance.
+  dispatching: 'Pending',
 };
 
 export function statusTone(status: string | null | undefined): Tone {
