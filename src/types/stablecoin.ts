@@ -90,6 +90,16 @@ export interface StablecoinCollection {
   completed_at?: string;
 }
 
+/** A country the tenant may collect in (GET /tenant/wallet/collection-markets). */
+export interface CollectionMarket {
+  country: string;
+  currency: string;
+  networks: string[];
+  /** Smallest and largest amount, in the currency, where the API publishes them. */
+  min?: string;
+  max?: string;
+}
+
 export interface CreateCollectionRequest {
   asset: string;
   country: string;
