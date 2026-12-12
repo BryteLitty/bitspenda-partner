@@ -87,9 +87,9 @@ export function ghanaPhone(input: string): string | null {
   return match ? `+233${match[1]}` : null;
 }
 
-// Dial code and the national mobile number: Kenya's start 7 or 1, Uganda's 7.
+// Dial code and the national mobile number: Kenya's start 7, 10 or 11, Uganda's 7.
 const MOBILE: Record<string, { code: string; local: RegExp }> = {
-  KE: { code: '+254', local: /^[17]\d{8}$/ },
+  KE: { code: '+254', local: /^(?:7\d|1[01])\d{7}$/ },
   UG: { code: '+256', local: /^7\d{8}$/ },
 };
 

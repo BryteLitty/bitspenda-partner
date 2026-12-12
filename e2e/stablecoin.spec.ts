@@ -349,6 +349,17 @@ test('collect: an API without the markets route still collects in Ghana', async 
   await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
 
+test('collect: a failing markets call offers no country, not Ghana', async ({ page, request }) => {
+  await enableStablecoins(request);
+  await request.post(`${MOCK_API_URL}/__mock/state`, { data: { collectionMarkets: 'error' } });
+  await page.goto('/wallet');
+  await choose(page, 'Receive', /^Mobile money/);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('alert')).toContainText('markets are unavailable');
+  await expect(dialog.getByRole('radiogroup', { name: 'Country' })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: 'Send payment prompt' })).toBeDisabled();
+});
+
 test('collect: an API refusal shows its message, and a retry reuses the reference', async ({ page, request }) => {
   await enableStablecoins(request);
   await page.goto('/wallet');

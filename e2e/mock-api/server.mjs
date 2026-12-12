@@ -11,7 +11,8 @@
 //                                   {"stablecoins":true} enables the stablecoin balance endpoints (403 otherwise);
 //                                   {"collections":false} switches collections off (404 on their routes);
 //                                   {"collectionMarkets":["GH","KE","UG"]} the countries the account may collect in (Ghana
-//                                   only by default; false answers the markets route with 404, as an older API)
+//                                   only by default; false answers the markets route with 404, as an older API;
+//                                   "error" answers it with 500)
 //                                   {"payoutDisabled":["USDT"]} marks those balances payout_enabled: false
 //                                   {"payoutCountries":["GH","KE"]} limits GET /tenant/markets payout rows ([] for none)
 //                                   {"depositPayouts":false} refuses quotes with funding "deposit" (403, not enabled)
@@ -210,6 +211,7 @@ function route(method, path, url, body, authorization, stepUpToken) {
   if (method === 'GET' && path === '/tenant/wallet/collection-markets') {
     if (!state.stablecoins) return [403, { error: { code: 'FORBIDDEN', message: 'stablecoin wallets are not enabled' } }];
     if (state.collections === false || state.collectionMarkets === false) return [404, { error: { code: 'NOT_FOUND', message: 'not found' } }];
+    if (state.collectionMarkets === 'error') return [500, { error: { code: 'INTERNAL', message: 'markets are unavailable' } }];
     const all = {
       GH: { country: 'GH', currency: 'GHS', networks: ['mtn', 'telecel', 'airteltigo'] },
       KE: { country: 'KE', currency: 'KES', networks: ['mpesa'], min: '100', max: '145000' },

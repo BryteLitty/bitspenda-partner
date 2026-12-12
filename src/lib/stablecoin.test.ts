@@ -98,7 +98,7 @@ test('mobilePhone: Kenya and Uganda numbers in international form, Ghana as befo
   assert.equal(mobilePhone('UG', '0772 123 456'), '+256772123456');
   assert.equal(mobilePhone('UG', '+256 772 123 456'), '+256772123456');
   assert.equal(mobilePhone('GH', '024 123 4567'), '+233241234567');
-  for (const [country, bad] of [['KE', '+256772123456'], ['KE', '712345678'], ['KE', '07123456789'], ['KE', '+2540712345678'], ['UG', '+254712345678'], ['NG', '08012345678'], ['KE', '024 123 4567'], ['UG', '0312 345 678']]) {
+  for (const [country, bad] of [['KE', '+256772123456'], ['KE', '712345678'], ['KE', '07123456789'], ['KE', '+2540712345678'], ['UG', '+254712345678'], ['NG', '08012345678'], ['KE', '024 123 4567'], ['KE', '0120 123 456'], ['UG', '0312 345 678']]) {
     assert.equal(mobilePhone(country, bad), null, `${country} ${bad}`);
   }
 });

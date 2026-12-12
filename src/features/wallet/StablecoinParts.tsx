@@ -435,7 +435,8 @@ function CollectDialog({ balances, onClose, onCreated }: { balances: StablecoinB
       .then((list) => live && setMarkets(list))
       .catch((err) => {
         if (!live) return;
-        setMarkets(stablecoinApi.GHANA_ONLY);
+        // Only an API without the route means Ghana only; any other failure offers nothing.
+        setMarkets([]);
         setError(getErrorMessage(err));
       });
     return () => { live = false; };
@@ -501,7 +502,7 @@ function CollectDialog({ balances, onClose, onCreated }: { balances: StablecoinB
             <DialogBody className="space-y-4">
               {error && <FormError message={error} />}
               {!markets && <p className="text-sm text-muted-foreground">Loading the countries you can collect in…</p>}
-              {markets && !usable.length && (
+              {markets && !usable.length && !error && (
                 <p className="text-sm text-muted-foreground">Mobile money collections are not enabled for your account in any country. Contact support to enable them.</p>
               )}
               {market && (
