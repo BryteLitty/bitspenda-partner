@@ -259,12 +259,12 @@ test('collect: sends the request once, shows rate, fee and credit, and polls unt
   await page.goto('/wallet');
   await choose(page, 'Receive', /^Mobile money/);
   const dialog = page.getByRole('dialog');
-  // Ghana mobile money only: Uganda and Kenya are shown as coming soon and cannot be picked.
+  // Only Ghana is enabled for this account: Uganda and Kenya are shown but cannot be picked.
   const country = dialog.getByRole('radiogroup', { name: 'Country' });
   await expect(country.getByRole('radio', { name: /Ghana/ })).toHaveAttribute('aria-checked', 'true');
   await expect(country.getByRole('radio', { name: /Uganda/ })).toBeDisabled();
   await expect(country.getByRole('radio', { name: /Kenya/ })).toBeDisabled();
-  await expect(country.getByRole('radio', { name: /Uganda/ })).toContainText('Coming soon');
+  await expect(country.getByRole('radio', { name: /Uganda/ })).toContainText('Not enabled');
   await expect(dialog.getByLabel('Amount (GHS)')).toBeVisible();
   await expect(dialog.getByLabel('Mobile money network').getByRole('option')).toHaveText(['MTN', 'Telecel', 'AirtelTigo']);
 
@@ -304,6 +304,49 @@ test('collect: sends the request once, shows rate, fee and credit, and polls unt
   await expect(table.getByRole('row')).toHaveCount(4);
   await table.getByRole('button', { name: '+233201112223' }).click();
   await expect(page.getByRole('dialog').getByText('the customer did not approve the payment')).toBeVisible();
+});
+
+test('collect: Kenya, enabled for the account, takes M-Pesa in KES into USDT', async ({ page, request }) => {
+  await enableStablecoins(request);
+  await request.post(`${MOCK_API_URL}/__mock/state`, { data: { collectionMarkets: ['GH', 'KE'] } });
+  await page.goto('/wallet');
+  await choose(page, 'Receive', /^Mobile money/);
+  const dialog = page.getByRole('dialog');
+  const country = dialog.getByRole('radiogroup', { name: 'Country' });
+  await expect(country.getByRole('radio', { name: /Uganda/ })).toBeDisabled();
+  await country.getByRole('radio', { name: /Kenya/ }).click();
+  await expect(country.getByRole('radio', { name: /Kenya/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(dialog.getByText('in Kenya; you receive it in your USDT balance')).toBeVisible();
+  await expect(dialog.getByRole('radiogroup', { name: 'Receive in' })).toHaveCount(0);
+  await expect(dialog.getByLabel('Mobile money network').getByRole('option')).toHaveText(['M-Pesa']);
+  await expect(dialog.getByText('From KES 100 to KES 145000.')).toBeVisible();
+
+  await dialog.getByLabel('Amount (KES)').fill('50');
+  await dialog.getByLabel('Customer phone').fill('0712 345 678');
+  await dialog.getByRole('button', { name: 'Send payment prompt' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Enter an amount from KES 100 to KES 145000');
+  await dialog.getByLabel('Amount (KES)').fill('1500');
+  await dialog.getByLabel('Customer phone').fill('024 123 4567');
+  await dialog.getByRole('button', { name: 'Send payment prompt' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Enter a Kenya mobile number, like 0712 345 678');
+  expect(await requestsTo(request, 'POST', '/tenant/wallet/collections')).toHaveLength(0);
+
+  await dialog.getByLabel('Customer phone').fill('0712 345 678');
+  await dialog.getByRole('button', { name: 'Send payment prompt' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Collection requested' })).toBeVisible();
+  const [sent] = await requestsTo(request, 'POST', '/tenant/wallet/collections');
+  expect(sent.body).toMatchObject({ asset: 'USDT', country: 'KE', currency: 'KES', amount: '1500', phone: '+254712345678', network: 'mpesa' });
+});
+
+test('collect: an API without the markets route still collects in Ghana', async ({ page, request }) => {
+  await enableStablecoins(request);
+  await request.post(`${MOCK_API_URL}/__mock/state`, { data: { collectionMarkets: false } });
+  await page.goto('/wallet');
+  await choose(page, 'Receive', /^Mobile money/);
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('radiogroup', { name: 'Country' }).getByRole('radio', { name: /Ghana/ })).toHaveAttribute('aria-checked', 'true');
+  await expect(dialog.getByLabel('Amount (GHS)')).toBeVisible();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
 });
 
 test('collect: an API refusal shows its message, and a retry reuses the reference', async ({ page, request }) => {

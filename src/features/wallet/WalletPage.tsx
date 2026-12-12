@@ -120,7 +120,7 @@ export function WalletPage() {
   const receiveOptions: WalletOption[] = [
     { key: 'btc', icon: <CoinIcon kind="btc" size={32} />, title: 'Bitcoin', detail: 'Lightning invoice', disabled: !btcReady },
     ...stable.balances.map((b) => ({ key: `deposit:${b.asset}`, icon: coinIcon(b.asset), title: b.asset, detail: 'On-chain deposit to your address' })),
-    ...(stable.collectionsOn ? [{ key: 'collect', icon: <Smartphone className="h-5 w-5 text-muted-foreground" />, title: 'Mobile money', detail: 'Collect from a customer in Ghana, credited as stablecoin' }] : []),
+    ...(stable.collectionsOn ? [{ key: 'collect', icon: <Smartphone className="h-5 w-5 text-muted-foreground" />, title: 'Mobile money', detail: 'Collect from a customer by mobile money, credited as stablecoin' }] : []),
   ];
   const payable = ['Bitcoin', ...stable.balances.filter((b) => b.payout_enabled === true).map((b) => b.asset)];
   const sendOptions: WalletOption[] = [

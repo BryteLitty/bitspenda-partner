@@ -10,6 +10,7 @@ import type {
   CreateStablecoinWithdrawalRequest,
   StablecoinCollection,
   CreateCollectionRequest,
+  CollectionMarket,
 } from '@/types/stablecoin';
 
 /**
@@ -90,6 +91,20 @@ export async function getStablecoinWithdrawal(reference: string): Promise<Stable
 /** True when the collection routes answer 404: collections are switched off on this platform. */
 export function isCollectionsUnavailable(error: unknown): boolean {
   return axios.isAxiosError(error) && error.response?.status === 404;
+}
+
+/** Ghana alone: what an API without the markets route collects in. */
+export const GHANA_ONLY: CollectionMarket[] = [{ country: 'GH', currency: 'GHS', networks: ['mtn', 'telecel', 'airteltigo'] }];
+
+// The countries this account may collect in. An API without the route (404) collects in Ghana only.
+export async function getCollectionMarkets(): Promise<CollectionMarket[]> {
+  try {
+    const response = await apiClient.get<{ markets: CollectionMarket[] }>('/tenant/wallet/collection-markets');
+    return response.data.markets ?? [];
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 404) return GHANA_ONLY;
+    throw error;
+  }
 }
 
 // Ask a customer for a mobile money payment that is credited to the balance.
