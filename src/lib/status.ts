@@ -16,6 +16,8 @@ const TONES: Record<string, Tone> = {
 
   failed: 'negative',
   settlement_failed: 'negative',
+  collection_failed: 'negative',
+  lightning_failed: 'negative',
   rejected: 'negative',
   cancelled: 'negative',
   frozen: 'negative',
@@ -30,10 +32,14 @@ const TONES: Record<string, Tone> = {
   initiated: 'info',
   dispatching: 'info',
   in_review: 'info',
+  collection_processing: 'info',
+  collection_completed: 'info',
+  lightning_sending: 'info',
 
   quote: 'neutral',
   created: 'neutral',
   expired: 'neutral',
+  quote_expired: 'neutral',
   inactive: 'neutral',
 };
 
@@ -43,6 +49,12 @@ const LABELS: Record<string, string> = {
   submitted: 'In review',
   // A payment on its way out: its amount has already left the balance.
   dispatching: 'Pending',
+  // On-ramp orders: the customer pays by mobile money, then sats go out over Lightning.
+  collection_processing: 'Collecting payment',
+  collection_completed: 'Paid, sending sats',
+  collection_failed: 'Payment failed',
+  lightning_sending: 'Sending sats',
+  lightning_failed: 'Sats not sent',
 };
 
 export function statusTone(status: string | null | undefined): Tone {
