@@ -14,6 +14,8 @@ export interface WebhookDelivery {
   delivered_at?: string;
   created_at: string;
   payout_id?: string;
+  /** A test event sent from the dashboard. */
+  test?: boolean;
   /** Only on a single delivery, not in the list. */
   payload?: unknown;
   /** What your server answered (first 1 KB), or why the request failed. */
@@ -60,8 +62,31 @@ export async function resendDelivery(id: string): Promise<WebhookDelivery> {
   return response.data;
 }
 
-/** Sends a signed webhook.test event to your webhook URL once and returns the result. */
-export async function sendTestEvent(): Promise<WebhookDelivery> {
-  const response = await apiClient.post('/tenant/webhooks/test');
+export interface TestEventType {
+  type: string;
+  description: string;
+}
+
+/**
+ * The events you can send yourself as a test. Empty when the API does not offer
+ * test events by type yet (only the plain webhook.test).
+ */
+export async function listTestEventTypes(): Promise<TestEventType[]> {
+  try {
+    const response = await apiClient.get('/tenant/webhooks/test-events');
+    return response.data.events ?? [];
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 404) return [];
+    throw err;
+  }
+}
+
+/**
+ * Sends a signed test event to your webhook URL once and returns the result. The
+ * body has the real event's shape with sample data, an `evt_test_` id and
+ * `"test": true`. Without an event type a `webhook.test` is sent.
+ */
+export async function sendTestEvent(eventType?: string): Promise<WebhookDelivery> {
+  const response = await apiClient.post('/tenant/webhooks/test', eventType ? { event_type: eventType } : undefined);
   return response.data;
 }

@@ -46,7 +46,7 @@ function DeliveryDialog({ id, onClose, onResent }: { id: string; onClose: () => 
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>Webhook delivery</DialogTitle>
-          <DialogDescription>{d ? d.event_type : 'Loading…'}</DialogDescription>
+          <DialogDescription>{d ? `${d.event_type}${d.test ? ' · test event' : ''}` : 'Loading…'}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           {delivery.error && !d ? (
@@ -162,7 +162,10 @@ export function WebhookDeliveryLog({ reloadKey = 0, onUnavailable }: { reloadKey
               ) : (
                 rows.map((row) => (
                   <Tr key={row.id} interactive>
-                    <Td><RowAction onClick={() => setSelected(row.id)} className="font-medium">{row.event_type}</RowAction></Td>
+                    <Td>
+                      <RowAction onClick={() => setSelected(row.id)} className="font-medium">{row.event_type}</RowAction>
+                      {row.test && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">Test</span>}
+                    </Td>
                     <Td><StatusBadge status={row.state} /></Td>
                     <Td numeric className="hidden text-muted-foreground sm:table-cell">{responseText(row)}</Td>
                     <Td numeric className="hidden text-muted-foreground md:table-cell">{row.attempts}</Td>

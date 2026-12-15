@@ -8,9 +8,8 @@ import { Label } from '@/components/ui/label';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { Copy, Eye, EyeOff, Check, AlertCircle, Send } from 'lucide-react';
 import * as payoutsApi from '@/api/payouts';
-import * as webhooksApi from '@/api/webhooks';
 import { WebhookDeliveryLog } from './WebhookDeliveryLog';
-import { announceDelivery } from './deliveryResult';
+import { TestWebhookDialog } from './TestWebhookDialog';
 import { getErrorMessage } from '@/api/client';
 import type { TenantStatus } from '@/types/payout';
 
@@ -25,7 +24,7 @@ export function WebhookSettingsPage() {
   const [showSecret, setShowSecret] = useState(false);
   const [savingWebhook, setSavingWebhook] = useState(false);
   const [copiedSecret, setCopiedSecret] = useState(false);
-  const [sendingTest, setSendingTest] = useState(false);
+  const [testOpen, setTestOpen] = useState(false);
   const [logReload, setLogReload] = useState(0);
   // False when the API does not offer the delivery log yet.
   const [logAvailable, setLogAvailable] = useState(true);
@@ -72,18 +71,6 @@ export function WebhookSettingsPage() {
       setError(getErrorMessage(err));
     } finally {
       setSavingWebhook(false);
-    }
-  };
-
-  const handleSendTest = async () => {
-    setSendingTest(true);
-    try {
-      announceDelivery(await webhooksApi.sendTestEvent(), 'Test event');
-    } catch (err) {
-      toast.error("Couldn't send the test event", { description: getErrorMessage(err) });
-    } finally {
-      setSendingTest(false);
-      setLogReload((n) => n + 1);
     }
   };
 
@@ -189,8 +176,8 @@ export function WebhookSettingsPage() {
                 {savingWebhook ? <LoadingSpinner size="sm" /> : 'Save Webhook'}
               </Button>
               {status?.webhook_configured && logAvailable && (
-                <Button variant="outline" onClick={handleSendTest} disabled={sendingTest}>
-                  {sendingTest ? <LoadingSpinner size="sm" /> : <><Send aria-hidden="true" className="h-4 w-4" />Send test event</>}
+                <Button variant="outline" onClick={() => setTestOpen(true)}>
+                  <Send aria-hidden="true" className="h-4 w-4" />Send test webhook
                 </Button>
               )}
             </div>
@@ -237,6 +224,8 @@ export function WebhookSettingsPage() {
       </div>
 
       <WebhookDeliveryLog reloadKey={logReload} onUnavailable={hideLog} />
+
+      {testOpen && <TestWebhookDialog onClose={() => setTestOpen(false)} onSent={() => setLogReload((n) => n + 1)} />}
 
       {/* Info */}
       <div className="text-sm text-muted-foreground p-4 rounded-lg border border-dashed">
