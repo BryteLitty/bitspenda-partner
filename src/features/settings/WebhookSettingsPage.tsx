@@ -6,8 +6,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
-import { Copy, Eye, EyeOff, Check, AlertCircle } from 'lucide-react';
+import { Copy, Eye, EyeOff, Check, AlertCircle, Send } from 'lucide-react';
 import * as payoutsApi from '@/api/payouts';
+import * as webhooksApi from '@/api/webhooks';
+import { WebhookDeliveryLog } from './WebhookDeliveryLog';
+import { announceDelivery } from './deliveryResult';
 import { getErrorMessage } from '@/api/client';
 import type { TenantStatus } from '@/types/payout';
 
@@ -22,6 +25,8 @@ export function WebhookSettingsPage() {
   const [showSecret, setShowSecret] = useState(false);
   const [savingWebhook, setSavingWebhook] = useState(false);
   const [copiedSecret, setCopiedSecret] = useState(false);
+  const [sendingTest, setSendingTest] = useState(false);
+  const [logReload, setLogReload] = useState(0);
 
   const [alertEmail, setAlertEmail] = useState('');
   const [alertOnFailure, setAlertOnFailure] = useState(false);
@@ -58,11 +63,24 @@ export function WebhookSettingsPage() {
     try {
       const result = await payoutsApi.updateWebhook(webhookUrl);
       setWebhookSecret(result.webhook_secret);
+      setStatus((prev) => (prev ? { ...prev, webhook_configured: true } : prev));
       setSuccess('Webhook configured successfully');
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setSavingWebhook(false);
+    }
+  };
+
+  const handleSendTest = async () => {
+    setSendingTest(true);
+    try {
+      announceDelivery(await webhooksApi.sendTestEvent(), 'Test event');
+    } catch (err) {
+      toast.error("Couldn't send the test event", { description: getErrorMessage(err) });
+    } finally {
+      setSendingTest(false);
+      setLogReload((n) => n + 1);
     }
   };
 
@@ -163,9 +181,16 @@ export function WebhookSettingsPage() {
               </div>
             )}
 
-            <Button onClick={handleSaveWebhook} disabled={savingWebhook}>
-              {savingWebhook ? <LoadingSpinner size="sm" /> : 'Save Webhook'}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={handleSaveWebhook} disabled={savingWebhook}>
+                {savingWebhook ? <LoadingSpinner size="sm" /> : 'Save Webhook'}
+              </Button>
+              {status?.webhook_configured && (
+                <Button variant="outline" onClick={handleSendTest} disabled={sendingTest}>
+                  {sendingTest ? <LoadingSpinner size="sm" /> : <><Send aria-hidden="true" className="h-4 w-4" />Send test event</>}
+                </Button>
+              )}
+            </div>
           </CardContent>
         </Card>
 
@@ -208,12 +233,19 @@ export function WebhookSettingsPage() {
         </Card>
       </div>
 
+      <WebhookDeliveryLog reloadKey={logReload} />
+
       {/* Info */}
       <div className="text-sm text-muted-foreground p-4 rounded-lg border border-dashed">
         <p>
-          <strong>Webhook signatures:</strong> All requests include an{' '}
-          <code className="text-xs bg-muted px-1 py-0.5 rounded">X-Webhook-Signature</code>{' '}
-          header. Verify using HMAC-SHA256 with your secret.
+          <strong>Webhook signatures:</strong> Every request carries{' '}
+          <code className="text-xs bg-muted px-1 py-0.5 rounded">X-Signature</code>,{' '}
+          <code className="text-xs bg-muted px-1 py-0.5 rounded">X-Timestamp</code> and{' '}
+          <code className="text-xs bg-muted px-1 py-0.5 rounded">X-Webhook-ID</code>. Compute HMAC-SHA256 with your secret over{' '}
+          <code className="text-xs bg-muted px-1 py-0.5 rounded">timestamp.webhook_id.body</code>, compare it with{' '}
+          <code className="text-xs bg-muted px-1 py-0.5 rounded">X-Signature</code> (after{' '}
+          <code className="text-xs bg-muted px-1 py-0.5 rounded">sha256=</code>), and reject timestamps older than 5 minutes.
+          A resent event keeps its <code className="text-xs bg-muted px-1 py-0.5 rounded">id</code> in the body, so use that to skip events you have already handled.
         </p>
       </div>
     </div>

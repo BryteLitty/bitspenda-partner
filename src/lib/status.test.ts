@@ -30,3 +30,10 @@ test('deposit-funded payout statuses read clearly', () => {
   assert.equal(statusTone('initiated'), 'info');
   assert.equal(statusLabel('expired'), 'Expired');
 });
+
+test('webhook delivery states', () => {
+  assert.equal(statusTone('delivered'), 'positive');
+  assert.equal(statusTone('retrying'), 'warning');
+  assert.equal(statusTone('failed'), 'negative');
+  assert.equal(statusLabel('retrying'), 'Retrying');
+});
