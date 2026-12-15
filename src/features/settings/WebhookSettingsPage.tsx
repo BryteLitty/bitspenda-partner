@@ -1,6 +1,6 @@
 import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,6 +27,9 @@ export function WebhookSettingsPage() {
   const [copiedSecret, setCopiedSecret] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
   const [logReload, setLogReload] = useState(0);
+  // False when the API does not offer the delivery log yet.
+  const [logAvailable, setLogAvailable] = useState(true);
+  const hideLog = useCallback(() => setLogAvailable(false), []);
 
   const [alertEmail, setAlertEmail] = useState('');
   const [alertOnFailure, setAlertOnFailure] = useState(false);
@@ -185,7 +188,7 @@ export function WebhookSettingsPage() {
               <Button onClick={handleSaveWebhook} disabled={savingWebhook}>
                 {savingWebhook ? <LoadingSpinner size="sm" /> : 'Save Webhook'}
               </Button>
-              {status?.webhook_configured && (
+              {status?.webhook_configured && logAvailable && (
                 <Button variant="outline" onClick={handleSendTest} disabled={sendingTest}>
                   {sendingTest ? <LoadingSpinner size="sm" /> : <><Send aria-hidden="true" className="h-4 w-4" />Send test event</>}
                 </Button>
@@ -233,7 +236,7 @@ export function WebhookSettingsPage() {
         </Card>
       </div>
 
-      <WebhookDeliveryLog reloadKey={logReload} />
+      <WebhookDeliveryLog reloadKey={logReload} onUnavailable={hideLog} />
 
       {/* Info */}
       <div className="text-sm text-muted-foreground p-4 rounded-lg border border-dashed">

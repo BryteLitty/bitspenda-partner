@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { apiClient } from './client';
 
 export type WebhookDeliveryState = 'delivered' | 'retrying' | 'failed' | 'pending';
@@ -33,10 +34,18 @@ export interface ListDeliveriesParams {
   offset?: number;
 }
 
-/** Your business's webhook deliveries, newest first. */
-export async function listDeliveries(params: ListDeliveriesParams = {}): Promise<WebhookDeliveryPage> {
-  const response = await apiClient.get('/tenant/webhooks/deliveries', { params });
-  return response.data;
+/**
+ * Your business's webhook deliveries, newest first. Null when the API does not
+ * offer the delivery log yet (it answers 404), so the page can leave it out.
+ */
+export async function listDeliveries(params: ListDeliveriesParams = {}): Promise<WebhookDeliveryPage | null> {
+  try {
+    const response = await apiClient.get('/tenant/webhooks/deliveries', { params });
+    return response.data;
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.status === 404) return null;
+    throw err;
+  }
 }
 
 /** One delivery, with the payload sent and your server's answer. */

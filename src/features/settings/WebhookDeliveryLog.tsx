@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { announceDelivery, responseText } from './deliveryResult';
 import { RefreshCw, Search, Send, Webhook } from 'lucide-react';
@@ -95,7 +95,7 @@ function DeliveryDialog({ id, onClose, onResent }: { id: string; onClose: () => 
 }
 
 /** The business's webhook deliveries: what was sent, how its server answered, resend. */
-export function WebhookDeliveryLog({ reloadKey = 0 }: { reloadKey?: number }) {
+export function WebhookDeliveryLog({ reloadKey = 0, onUnavailable }: { reloadKey?: number; onUnavailable?: () => void }) {
   const [page, setPage] = useState(1);
   const [state, setState] = useState<WebhookDeliveryState | ''>('');
   const [selected, setSelected] = useState<string | null>(null);
@@ -104,8 +104,14 @@ export function WebhookDeliveryLog({ reloadKey = 0 }: { reloadKey?: number }) {
     () => webhooksApi.listDeliveries({ state: state || undefined, limit: PER_PAGE, offset: (page - 1) * PER_PAGE }),
     `deliveries:${page}:${state}:${reloadKey}`,
   );
+  const unavailable = deliveries.data === null;
+  useEffect(() => {
+    if (unavailable) onUnavailable?.();
+  }, [unavailable, onUnavailable]);
   const rows = deliveries.data?.deliveries ?? [];
   const totalPages = deliveries.data ? Math.ceil(deliveries.data.total / PER_PAGE) : 0;
+
+  if (unavailable) return null;
 
   return (
     <Card className="overflow-hidden">
