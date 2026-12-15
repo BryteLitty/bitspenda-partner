@@ -15,6 +15,7 @@ import { SessionsPage } from '@/features/sessions/SessionsPage';
 import { APIKeysPage } from '@/features/api-keys/APIKeysPage';
 import { PayoutsPage } from '@/features/payouts/PayoutsPage';
 import { WalletPage } from '@/features/wallet/WalletPage';
+import { OnrampOrdersPage } from '@/features/onramp/OnrampOrdersPage';
 import { WebhookSettingsPage } from '@/features/settings/WebhookSettingsPage';
 import { CheckoutSettingsPage } from '@/features/checkout/CheckoutSettingsPage';
 import { PaymentLinksPage } from '@/features/checkout/PaymentLinksPage';
@@ -107,6 +108,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <WalletPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/onramp"
+          element={
+            <ProtectedRoute>
+              <OnrampOrdersPage />
             </ProtectedRoute>
           }
         />

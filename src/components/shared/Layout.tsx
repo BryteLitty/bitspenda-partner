@@ -9,6 +9,7 @@ import {
   ArrowLeftRight,
   Webhook,
   Wallet,
+  Bitcoin,
   ShoppingCart,
   Link2,
   Settings,
@@ -32,6 +33,7 @@ import { useAuthStore } from '@/stores/authStore';
 import * as authApi from '@/api/auth';
 import * as payoutsApi from '@/api/payouts';
 import * as messagingApi from '@/api/messaging';
+import * as onrampApi from '@/api/onramp';
 import type { TenantStatus } from '@/types/payout';
 import type { PlatformMessage } from '@/types/messaging';
 import { PlatformBanner } from './PlatformBanner';
@@ -49,6 +51,8 @@ interface NavItem {
   name: string;
   href: string;
   icon: LucideIcon;
+  /** Shown only when the API says this tenant has on-ramp enabled. */
+  onramp?: boolean;
 }
 
 const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
@@ -58,6 +62,7 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
       { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
       { name: 'Transactions', href: '/payouts', icon: ArrowLeftRight },
       { name: 'Wallet', href: '/wallet', icon: Wallet },
+      { name: 'On-ramp', href: '/onramp', icon: Bitcoin, onramp: true },
     ],
   },
   {
@@ -111,10 +116,10 @@ function isActivePath(pathname: string, href: string) {
   return pathname === href || (href !== '/dashboard' && pathname.startsWith(`${href}/`));
 }
 
-function NavLinks({ pathname, collapsed }: { pathname: string; collapsed: boolean }) {
+function NavLinks({ pathname, collapsed, onramp }: { pathname: string; collapsed: boolean; onramp: boolean }) {
   return (
     <div className="space-y-5">
-      {NAV_SECTIONS.map((section) => (
+      {NAV_SECTIONS.map((s) => ({ ...s, items: s.items.filter((i) => onramp || !i.onramp) })).map((section) => (
         <div key={section.title}>
           {collapsed ? (
             <div className="mx-3 mb-2 border-t" aria-hidden="true" />
@@ -173,9 +178,15 @@ export function Layout({ children }: LayoutProps) {
   const [collapsed, setCollapsed] = useState(() => safeGetItem(SIDEBAR_COLLAPSED_KEY) === 'true');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [onrampOn, setOnrampOn] = useState(false);
 
   useEffect(() => {
     payoutsApi.getTenantStatus().then(setTenant).catch(() => {});
+  }, []);
+
+  // The On-ramp link shows only when the API lets this tenant read its orders.
+  useEffect(() => {
+    onrampApi.onrampAvailable().then(setOnrampOn);
   }, []);
 
   // The admin profile backs the header and account pages on every route, not just the dashboard.
@@ -247,7 +258,7 @@ export function Layout({ children }: LayoutProps) {
         {/* The active pill keeps clear of the rounded rim: under an overlay's scrim the sidebar's
             glass edge fades, and a pill running up to it reads as spilling out of the sidebar. */}
         <nav className={cn('flex-1 overflow-y-auto py-4', collapsed ? 'px-2' : 'px-4')}>
-          <NavLinks pathname={location.pathname} collapsed={collapsed} />
+          <NavLinks pathname={location.pathname} collapsed={collapsed} onramp={onrampOn} />
         </nav>
         <div className="border-t p-2">
           <Button
@@ -281,7 +292,7 @@ export function Layout({ children }: LayoutProps) {
             <nav className="flex-1 overflow-y-auto px-2 py-4" aria-label="Main navigation" onClick={(e) => {
               if ((e.target as HTMLElement).closest('a')) setMobileMenuOpen(false);
             }}>
-              <NavLinks pathname={location.pathname} collapsed={false} />
+              <NavLinks pathname={location.pathname} collapsed={false} onramp={onrampOn} />
             </nav>
           </DialogPrimitive.Content>
         </DialogPrimitive.Portal>
