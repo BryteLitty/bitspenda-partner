@@ -55,6 +55,9 @@ const LABELS: Record<string, string> = {
   collection_failed: 'Payment failed',
   lightning_sending: 'Sending sats',
   lightning_failed: 'Sats not sent',
+  // An on-ramp order whose sats went to the business's wallet; elsewhere
+  // "credited" means the same: the amount reached the balance.
+  credited: 'Credited to your wallet',
 };
 
 export function statusTone(status: string | null | undefined): Tone {

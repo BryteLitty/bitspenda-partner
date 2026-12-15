@@ -25,6 +25,7 @@ const STATUSES: OnrampOrderStatus[] = [
   'lightning_sending',
   'collection_failed',
   'lightning_failed',
+  'credited',
   'quote_expired',
   'quote',
 ];
@@ -43,6 +44,12 @@ function OrderDialog({ order, onClose }: { order: OnrampOrder; onClose: () => vo
             <p className="num text-sm text-muted-foreground">{formatCurrency(order.amount_ghs, 'GHS')}</p>
             <StatusBadge status={order.status} />
           </div>
+          {order.status === 'credited' && (
+            <p className="mb-5 rounded-lg border px-4 py-3 text-sm text-muted-foreground">
+              The Lightning payment to your customer failed, so these sats were added to your sats wallet.
+              You can withdraw them or pay your customer another way.
+            </p>
+          )}
           <dl className="divide-y">
             <DetailRow label="Reference" value={order.external_ref} copyable={order.external_ref} />
             <DetailRow label="Order ID" value={order.id} copyable={order.id} />

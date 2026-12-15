@@ -9,7 +9,10 @@ export type OnrampOrderStatus =
   | 'lightning_sending'
   | 'completed'
   | 'quote_expired'
-  | 'lightning_failed';
+  | 'lightning_failed'
+  // The Lightning payment to the customer failed for good: the sats were
+  // credited to the business's sats wallet instead.
+  | 'credited';
 
 export interface OnrampOrder {
   id: string;
