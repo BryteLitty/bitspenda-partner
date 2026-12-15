@@ -87,6 +87,25 @@ export function ghanaPhone(input: string): string | null {
   return match ? `+233${match[1]}` : null;
 }
 
+// Dial code and the national mobile number: Kenya's start 7, 10 or 11, Uganda's 7.
+const MOBILE: Record<string, { code: string; local: RegExp }> = {
+  KE: { code: '+254', local: /^(?:7\d|1[01])\d{7}$/ },
+  UG: { code: '+256', local: /^7\d{8}$/ },
+};
+
+/**
+ * A mobile number in the country, in international form, from local ("0712 345 678") or
+ * international input; null when it is not one. Ghana keeps its own rule.
+ */
+export function mobilePhone(country: string, input: string): string | null {
+  if (country === 'GH') return ghanaPhone(input);
+  const rule = MOBILE[country];
+  if (!rule) return null;
+  const digits = input.replace(/[\s-]/g, '');
+  const local = digits.startsWith(rule.code) ? digits.slice(rule.code.length) : digits.startsWith('0') ? digits.slice(1) : null;
+  return local !== null && rule.local.test(local) ? `${rule.code}${local}` : null;
+}
+
 /**
  * What a stablecoin balance movement was, as the wallet's activity list names it. `payout_id` tells
  * a payout paid from the balance apart from a withdrawal: both are held the same way.

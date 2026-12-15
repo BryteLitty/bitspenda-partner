@@ -10,6 +10,9 @@
 //   POST /__mock/state           -> merge JSON into the mutable state (e.g. {"country":"KE","scenario":"empty"})
 //                                   {"stablecoins":true} enables the stablecoin balance endpoints (403 otherwise);
 //                                   {"collections":false} switches collections off (404 on their routes);
+//                                   {"collectionMarkets":["GH","KE","UG"]} the countries the account may collect in (Ghana
+//                                   only by default; false answers the markets route with 404, as an older API;
+//                                   "error" answers it with 500)
 //                                   {"payoutDisabled":["USDT"]} marks those balances payout_enabled: false
 //                                   {"payoutCountries":["GH","KE"]} limits GET /tenant/markets payout rows ([] for none)
 //                                   {"depositPayouts":false} refuses quotes with funding "deposit" (403, not enabled)
@@ -204,6 +207,18 @@ function route(method, path, url, body, authorization, stepUpToken) {
     return w ? [200, w] : [404, { error: { code: 'NOT_FOUND', message: 'withdrawal not found' } }];
   }
   if (method === 'POST' && payFromBalance) return [200, f.makeBalancePayout(payFromBalance[1], body)];
+
+  if (method === 'GET' && path === '/tenant/wallet/collection-markets') {
+    if (!state.stablecoins) return [403, { error: { code: 'FORBIDDEN', message: 'stablecoin wallets are not enabled' } }];
+    if (state.collections === false || state.collectionMarkets === false) return [404, { error: { code: 'NOT_FOUND', message: 'not found' } }];
+    if (state.collectionMarkets === 'error') return [500, { error: { code: 'INTERNAL', message: 'markets are unavailable' } }];
+    const all = {
+      GH: { country: 'GH', currency: 'GHS', networks: ['mtn', 'telecel', 'airteltigo'] },
+      KE: { country: 'KE', currency: 'KES', networks: ['mpesa'], min: '100', max: '145000' },
+      UG: { country: 'UG', currency: 'UGX', networks: ['mtn', 'airtel'], min: '5000', max: '4000000' },
+    };
+    return [200, { markets: (state.collectionMarkets ?? ['GH']).map((c) => all[c]).filter(Boolean) }];
+  }
 
   // Collections into the balance: 403 with stablecoins off, 404 when collections are switched off.
   const collection = path.match(/^\/tenant\/wallet\/collections(?:\/([^/]+))?$/);
