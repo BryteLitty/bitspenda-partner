@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { RefreshCw, ArrowDownLeft, ArrowUpRight, Snowflake, Inbox, Download, Smartphone, Landmark } from 'lucide-react';
+import { RefreshCw, ArrowDownLeft, ArrowUpRight, Snowflake, Inbox, Download, Smartphone, Landmark, FlaskConical } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatCard } from '@/components/ui/stat-card';
@@ -26,6 +26,10 @@ import { downloadText } from '@/lib/download';
 import { StablecoinDialogs, StablecoinTabPanels, StablecoinTabTriggers } from './StablecoinParts';
 import { useStablecoins } from './useStablecoins';
 import { formatStablecoin, isPositiveDecimal } from '@/lib/stablecoin';
+import { SimulateActions } from '@/features/sandbox/SimulateActions';
+import { AddTestFundsDialog } from '@/features/sandbox/AddTestFundsDialog';
+import * as sandboxApi from '@/api/sandbox';
+import { IS_SANDBOX } from '@/lib/sandbox';
 import { CreatePayoutSheet } from '@/features/dashboard/CreatePayoutSheet';
 
 const PAGE_SIZE = 10;
@@ -68,6 +72,15 @@ function WalletInvoiceDialog({ invoice, btcUsd, onClose }: { invoice: Invoice; b
             <DetailRow label="Expires" value={current.expires_at ? formatDateTime(current.expires_at) : undefined} />
             {current.payment_hash && <HashRow label="Payment hash" value={current.payment_hash} />}
           </dl>
+          {pending && (
+            <SimulateActions
+              onDone={refresh}
+              actions={[
+                { label: 'Mark paid', done: 'Invoice marked paid. Your balance updates on the next check, within a minute.', run: () => sandboxApi.simulateLightning(current.payment_request, 'pay') },
+                { label: 'Expire', done: 'Invoice expired.', tone: 'negative', run: () => sandboxApi.simulateLightning(current.payment_request, 'expire') },
+              ]}
+            />
+          )}
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={refresh} disabled={refreshing}>
@@ -90,6 +103,7 @@ export function WalletPage() {
   // Receive asks which coin or method.
   const [chooser, setChooser] = useState<'receive' | 'send' | null>(null);
   const [showPayout, setShowPayout] = useState(false);
+  const [testFunds, setTestFunds] = useState(false);
   const stable = useStablecoins();
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
@@ -235,6 +249,12 @@ export function WalletPage() {
               <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
               Send
             </Button>
+            {IS_SANDBOX && stable.enabled && (
+              <Button variant="outline" onClick={() => setTestFunds(true)}>
+                <FlaskConical aria-hidden="true" className="h-4 w-4" />
+                Add test funds
+              </Button>
+            )}
           </>
         }
       />
@@ -517,6 +537,7 @@ export function WalletPage() {
       {chooser === 'receive' && <OptionDialog title="Receive" description="What do you want to receive?" options={receiveOptions} onSelect={choose} onClose={() => setChooser(null)} />}
       {chooser === 'send' && <OptionDialog title="Send" description="Where is the money going?" options={sendOptions} onSelect={choose} onClose={() => setChooser(null)} />}
       <CreatePayoutSheet open={showPayout} onOpenChange={setShowPayout} onSuccess={reloadAll} />
+      {IS_SANDBOX && <AddTestFundsDialog open={testFunds} onOpenChange={setTestFunds} onDone={reloadAll} />}
       {stable.enabled && <StablecoinDialogs s={stable} />}
 
       {dialog === 'receive' && <ReceiveDialog onClose={() => setDialog(null)} onCreated={() => { invoices.reload(); summary.reload(); }} />}

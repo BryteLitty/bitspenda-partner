@@ -23,6 +23,7 @@ import { useAsync } from '@/hooks/useAsync';
 import * as teamApi from '@/api/team';
 import type { Team, TeamMember, TeamRole } from '@/api/team';
 import { formatDateTime } from '@/lib/format';
+import { IS_SANDBOX } from '@/lib/sandbox';
 import { ROLES, inviteEmailProblem, roleLabel } from './roles';
 
 const selectClass = 'h-9 w-full rounded-md border border-input bg-glass-control px-3 text-sm';
@@ -141,7 +142,8 @@ export function TeamPage() {
   const [busy, setBusy] = useState('');
 
   const me = team?.members.find((m) => m.you);
-  const isOwner = (me?.role ?? 'owner') === 'owner';
+  // In test mode the team mirrors live and is managed there.
+  const isOwner = !IS_SANDBOX && (me?.role ?? 'owner') === 'owner';
   const used = (team?.members.length ?? 0) + (team?.invites.length ?? 0);
   const full = !!team && used >= team.max_size;
 
@@ -218,7 +220,12 @@ export function TeamPage() {
         </div>
       )}
 
-      {team && !isOwner && (
+      {team && IS_SANDBOX && (
+        <p className="text-sm text-muted-foreground">
+          Test mode uses your live team and roles. Invite, remove or change members on the live dashboard.
+        </p>
+      )}
+      {team && !isOwner && !IS_SANDBOX && (
         <p className="text-sm text-muted-foreground">
           Your role is {roleLabel(me?.role)}. Only an owner can invite, remove or change the role of team members.
         </p>

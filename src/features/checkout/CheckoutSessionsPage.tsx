@@ -17,6 +17,8 @@ import * as checkoutApi from '@/api/checkout';
 import type { CheckoutSession, CheckoutSessionStatus } from '@/types/checkout';
 import { formatSats, formatDateTime, formatNumber, formatPercent, humanizeEnum } from '@/lib/format';
 import { statusLabel } from '@/lib/status';
+import { SimulateActions } from '@/features/sandbox/SimulateActions';
+import * as sandboxApi from '@/api/sandbox';
 import { cn } from '@/lib/utils';
 
 const PER_PAGE = 20;
@@ -46,6 +48,16 @@ function SessionDialog({ session, onClose }: { session: CheckoutSession; onClose
             <DetailRow label="Invoice ID" value={session.invoice_id} copyable={session.invoice_id} />
             <DetailRow label="Payment link ID" value={session.payment_link_id} copyable={session.payment_link_id} />
           </dl>
+          {session.status === 'open' && session.payment_request && (
+            <SimulateActions
+              className="mt-5"
+              onDone={onClose}
+              actions={[
+                { label: 'Customer pays', done: 'Marked paid. The payment updates on the next check, within a minute.', run: () => sandboxApi.simulateLightning(session.payment_request!, 'pay') },
+                { label: 'Let it expire', done: 'Expired. The payment updates on the next check.', tone: 'negative', run: () => sandboxApi.simulateLightning(session.payment_request!, 'expire') },
+              ]}
+            />
+          )}
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild><Button variant="outline">Close</Button></DialogClose>

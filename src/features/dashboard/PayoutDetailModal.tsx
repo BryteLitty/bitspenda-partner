@@ -7,6 +7,8 @@ import { CopyButton } from '@/components/shared/CopyButton';
 import type { Payout } from '@/types/payout';
 import { formatUsd, formatCurrency, formatDateTime, formatSats, formatNumber, humanizeEnum } from '@/lib/format';
 import { formatStablecoin } from '@/lib/stablecoin';
+import { SimulateActions, type SimulateAction } from '@/features/sandbox/SimulateActions';
+import * as sandboxApi from '@/api/sandbox';
 import { depositChainLabel, depositCreditLabel } from '@/lib/deposit-payout';
 
 interface PayoutDetailModalProps {
@@ -141,6 +143,7 @@ export function PayoutDetailModal({ payout, onClose }: PayoutDetailModalProps) {
             {payout.completed_at && <DetailRow label="Completed" value={formatDateTime(payout.completed_at)} />}
             {payout.expires_at && <DetailRow label="Expires" value={formatDateTime(payout.expires_at)} />}
           </Section>
+          <SimulateActions className="mt-5" actions={payoutSimulations(payout)} onDone={onClose} />
         </DialogBody>
         <DialogFooter>
           <DialogClose asChild>
@@ -150,4 +153,31 @@ export function PayoutDetailModal({ payout, onClose }: PayoutDetailModalProps) {
       </DialogContent>
     </Dialog>
   );
+}
+
+/** Test mode: what can be settled for this payout right now. */
+function payoutSimulations(payout: Payout): SimulateAction[] {
+  const later = 'Its status updates on the next check, within a minute.';
+  switch (payout.status) {
+    case 'awaiting_payment':
+      return payout.customer_invoice
+        ? [
+            { label: 'Mark invoice paid', done: `Invoice marked paid. ${later}`, run: () => sandboxApi.simulateLightning(payout.customer_invoice!, 'pay') },
+            { label: 'Expire invoice', done: `Invoice expired. ${later}`, tone: 'negative', run: () => sandboxApi.simulateLightning(payout.customer_invoice!, 'expire') },
+          ]
+        : [];
+    case 'awaiting_deposit': {
+      const asset = payout.from_asset?.toUpperCase();
+      return payout.deposit_address && payout.amount_to_send && (asset === 'USDT' || asset === 'USDC')
+        ? [{ label: 'Send the deposit', done: `Test deposit sent. ${later}`, run: () => sandboxApi.simulateDeposit(payout.deposit_address!, payout.amount_to_send!, asset) }]
+        : [];
+    }
+    case 'pending':
+    case 'processing':
+      return [
+        { label: 'Complete payout', done: `Payout completed. ${later}`, run: () => sandboxApi.simulatePayout(payout.id, 'complete') },
+        { label: 'Fail payout', done: `Payout failed. ${later}`, tone: 'negative', run: () => sandboxApi.simulatePayout(payout.id, 'fail') },
+      ];
+  }
+  return [];
 }
