@@ -18,6 +18,7 @@ test('money and security routes need a step-up, with the method that changes som
     ['post', '/tenant/mfa/totp/disable'],
     ['delete', '/tenant/api-keys/key_1'],
     ['post', '/tenant/webhooks/endpoints'],
+    ['post', '/tenant/wallet/freeze'],
     ['patch', '/tenant/webhooks/endpoints/ep_1'],
     ['post', '/tenant/webhooks/endpoints/ep_1/secret'],
     ['delete', '/tenant/webhooks/endpoints/ep_1'],

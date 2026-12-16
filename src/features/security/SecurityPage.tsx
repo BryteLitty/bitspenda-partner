@@ -12,6 +12,7 @@ import { getErrorMessage } from '@/api/client';
 import { Trash2, Plus, Copy, Check, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { QRCodeSVG } from 'qrcode.react';
+import { DangerZone } from './DangerZone';
 
 function supportsWebAuthn(): boolean {
   return !!(navigator.credentials && window.PublicKeyCredential);
@@ -371,6 +372,8 @@ export function SecurityPage() {
           </Card>
         )}
       </div>
+
+      <DangerZone />
     </div>
   );
 }

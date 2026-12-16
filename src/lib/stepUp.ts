@@ -16,6 +16,7 @@ const PROTECTED: { method: string; path: RegExp; action: string }[] = [
   { method: 'post', path: /^\/tenant\/payouts\/[^/]+\/initialize$/, action: 'Send this payout' },
   { method: 'post', path: /^\/tenant\/payouts\/[^/]+\/pay-from-balance$/, action: 'Send this payout from your balance' },
   { method: 'post', path: /^\/tenant\/wallet\/payments\/invoice$/, action: 'Pay this Lightning invoice' },
+  { method: 'post', path: /^\/tenant\/wallet\/freeze$/, action: 'Freeze all your wallets' },
   { method: 'post', path: /^\/tenant\/wallet\/payments\/ln-address$/, action: 'Send to this Lightning address' },
   { method: 'post', path: /^\/tenant\/wallet\/stablecoin-withdrawals$/, action: 'Send this withdrawal' },
   { method: 'put', path: /^\/tenant\/checkout\/settings$/, action: 'Save your checkout settlement settings' },
