@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { IS_SANDBOX } from './sandbox.ts';
 
 /*
  * Second-factor confirmation ("step-up") for money and security actions.
@@ -41,7 +42,8 @@ const PROTECTED: { method: string; path: RegExp; action: string }[] = [
 
 /** The action a request performs, if the API wants it confirmed; null otherwise. */
 export function stepUpActionFor(method: string | undefined, url: string | undefined): string | null {
-  if (!method || !url) return null;
+  // The sandbox asks for no second factor: its members have none there, and nothing moves real money.
+  if (IS_SANDBOX || !method || !url) return null;
   const path = url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
   const m = method.toLowerCase();
   return PROTECTED.find((p) => p.method === m && p.path.test(path))?.action ?? null;

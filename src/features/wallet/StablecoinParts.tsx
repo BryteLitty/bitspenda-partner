@@ -20,6 +20,8 @@ import type { CollectionMarket, DepositAddress, StablecoinBalance, StablecoinCol
 import { formatCurrency, formatDateTime, isValidAmountInput } from '@/lib/format';
 import { activityLabel, compareDecimals, formatStablecoin, isPositiveDecimal, mobilePhone, networkLabel, networkOptions, networksForAsset } from '@/lib/stablecoin';
 import { cn } from '@/lib/utils';
+import { SimulateActions } from '@/features/sandbox/SimulateActions';
+import * as sandboxApi from '@/api/sandbox';
 import type { Stablecoins } from './useStablecoins';
 
 // The countries collections can be in. Which of them this account may use comes from the API
@@ -386,6 +388,15 @@ function CollectionDetails({ collection, onChange }: { collection: StablecoinCol
         <p className="num font-heading text-2xl font-semibold">{formatCurrency(collection.amount, collection.currency)}</p>
         <StatusBadge status={collection.status} />
         {status === 'pending' && <p className="text-sm text-muted-foreground">Waiting for the customer to approve the prompt on their phone…</p>}
+        {status === 'pending' && (
+          <SimulateActions
+            className="mt-2"
+            actions={[
+              { label: 'Customer approves', done: 'Approved. It shows as paid on the next check, within a minute.', run: () => sandboxApi.simulateCollection(collection.reference, 'succeed') },
+              { label: 'Customer declines', done: 'Declined. It shows as failed on the next check, within a minute.', tone: 'negative', run: () => sandboxApi.simulateCollection(collection.reference, 'fail') },
+            ]}
+          />
+        )}
         {status === 'failed' && <p className="text-sm text-muted-foreground">{collection.message || 'The customer was not charged and nothing was credited.'}</p>}
       </div>
       <dl className="divide-y">
