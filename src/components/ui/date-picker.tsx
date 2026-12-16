@@ -18,6 +18,8 @@ interface DatePickerProps {
   className?: string
   fromYear?: number
   toYear?: number
+  // Days that can't be picked; by default every day after today.
+  isDisabled?: (day: Date) => boolean
 }
 
 export function DatePicker({
@@ -28,6 +30,7 @@ export function DatePicker({
   className,
   fromYear = 1920,
   toYear = new Date().getFullYear(),
+  isDisabled = (d) => d > new Date(),
 }: DatePickerProps) {
   const [open, setOpen] = React.useState(false)
 
@@ -76,7 +79,7 @@ export function DatePicker({
           mode="single"
           selected={date}
           onSelect={handleSelect}
-          disabled={(d) => d > new Date()}
+          disabled={isDisabled}
           captionLayout="dropdown"
           fromYear={fromYear}
           toYear={toYear}

@@ -40,7 +40,7 @@ export async function passkeyChallenge(): Promise<{
 export async function createAPIKeyWithPasskey(
   name: string,
   credential: PublicKeyCredential,
-  security: Pick<CreateAPIKeyRequest, 'require_signature' | 'scopes'> = {},
+  security: Pick<CreateAPIKeyRequest, 'scopes' | 'allowed_ips' | 'expires_at'> = {},
 ): Promise<CreateAPIKeyResponse> {
   const assertion = serializeAssertionResponse(credential);
   const response = await apiClient.post<CreateAPIKeyResponse>('/tenant/api-keys', {
@@ -88,16 +88,10 @@ export async function updateKeySecurity(id: string, security: APIKeySecurity): P
   return response.data;
 }
 
-/** A new signing secret, shown once; the old one stops working at once. */
-export async function rollSigningSecret(id: string): Promise<string> {
-  const response = await apiClient.post<{ signing_secret: string }>(`/tenant/api-keys/${id}/signing-secret`);
-  return response.data.signing_secret;
-}
-
-/** A new key and signing secret, shown once; the old key expires after the grace period. */
-export async function rotateKey(id: string, grace: RotationGrace): Promise<CreateAPIKeyResponse> {
-  const response = await apiClient.post<CreateAPIKeyResponse>(`/tenant/api-keys/${id}/rotate`, { grace });
-  return response.data;
+/** A new client secret, shown once. The Client ID stays; the previous secret works for the grace period. */
+export async function regenerateSecret(id: string, grace: RotationGrace): Promise<string> {
+  const response = await apiClient.post<{ client_secret: string }>(`/tenant/api-keys/${id}/signing-secret`, { grace });
+  return response.data.client_secret;
 }
 
 /** A key's latest refused calls and first uses from new IPs. */

@@ -27,7 +27,7 @@ const PROTECTED: { method: string; path: RegExp; action: string }[] = [
   { method: 'post', path: /^\/tenant\/mfa\/totp\/disable$/, action: 'Turn off two-factor authentication' },
   { method: 'delete', path: /^\/tenant\/api-keys\/[^/]+$/, action: 'Revoke this API key' },
   { method: 'patch', path: /^\/tenant\/api-keys\/[^/]+\/security$/, action: "Change this API key's security" },
-  { method: 'post', path: /^\/tenant\/api-keys\/[^/]+\/signing-secret$/, action: 'Create a new signing secret' },
+  { method: 'post', path: /^\/tenant\/api-keys\/[^/]+\/signing-secret$/, action: "Regenerate this API key's client secret" },
   { method: 'post', path: /^\/tenant\/api-keys\/[^/]+\/rotate$/, action: 'Rotate this API key' },
 ];
 
