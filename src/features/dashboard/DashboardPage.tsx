@@ -30,6 +30,7 @@ import { CreatePayoutSheet } from './CreatePayoutSheet';
 import { CoinIcon, type CoinKind } from '@/components/brand/CoinIcon';
 import { PayoutDetailModal } from './PayoutDetailModal';
 import { DailyLimitsCard } from './DailyLimitsCard';
+import { TodayOverview } from './TodayOverview';
 import { OptionDialog, ReceiveDialog, SendDialog, type WalletOption } from '@/features/wallet/WalletDialogs';
 import { StablecoinDialogs } from '@/features/wallet/StablecoinParts';
 import { useStablecoins } from '@/features/wallet/useStablecoins';
@@ -344,6 +345,8 @@ export function DashboardPage() {
               </div>
             </Link>
           </section>
+
+          <TodayOverview btcUsd={data?.btcUsd ?? null} version={limitsVersion} />
 
           <DailyLimitsCard version={limitsVersion} />
 

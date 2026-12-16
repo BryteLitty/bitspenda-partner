@@ -22,6 +22,9 @@ test('money and security routes need a step-up, with the method that changes som
     ['patch', '/tenant/webhooks/endpoints/ep_1'],
     ['post', '/tenant/webhooks/endpoints/ep_1/secret'],
     ['delete', '/tenant/webhooks/endpoints/ep_1'],
+    ['post', '/tenant/team/invites'],
+    ['patch', '/tenant/team/members/m_1'],
+    ['delete', '/tenant/team/members/m_1'],
   ];
   for (const [method, url] of protectedCalls) assert.ok(stepUpActionFor(method, url), `${method} ${url}`);
   assert.ok(stepUpActionFor('POST', 'http://127.0.0.1:8080/tenant/wallet/payments/invoice?x=1'));
@@ -36,6 +39,8 @@ test('reads, quotes, collections and the step-up call itself do not', () => {
     ['post', '/tenant/wallet/deposit-addresses'],
     ['post', '/tenant/api-keys'],
     ['post', '/tenant/mfa/step-up'],
+    ['get', '/tenant/team'],
+    ['delete', '/tenant/team/invites/i_1'],
     ['get', '/tenant/mfa/step-up/passkey-challenge'],
     ['post', '/tenant/payouts/q_123/initialize/extra'],
   ];

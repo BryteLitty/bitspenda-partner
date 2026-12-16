@@ -24,6 +24,7 @@ import {
   Moon,
   Sun,
   ChevronDown,
+  Users,
   type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -79,6 +80,7 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
     title: 'Account',
     items: [
       { name: 'Account', href: '/account', icon: UserCircle },
+      { name: 'Team', href: '/team', icon: Users },
       { name: 'Verification', href: '/kyb', icon: BadgeCheck },
       { name: 'Notifications', href: '/notifications', icon: Bell },
       { name: 'Security', href: '/security', icon: KeyRound },

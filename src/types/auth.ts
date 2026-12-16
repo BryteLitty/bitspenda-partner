@@ -7,6 +7,8 @@ export interface TenantAdmin {
   is_active: boolean;
   created_at: string;
   updated_at: string;
+  /** Role on the team; missing from older engines, which treat everyone as an owner. */
+  role?: 'owner' | 'admin' | 'developer' | 'viewer';
 }
 
 export interface LoginRequest {

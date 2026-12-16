@@ -21,6 +21,7 @@ import { PaymentLinksPage } from '@/features/checkout/PaymentLinksPage';
 import { CheckoutSessionsPage } from '@/features/checkout/CheckoutSessionsPage';
 import { KYBPage } from '@/features/kyb/KYBPage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
+import { TeamPage } from '@/features/team/TeamPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuthStore();
@@ -131,6 +132,14 @@ export default function App() {
           element={
             <ProtectedRoute>
               <SecurityPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/team"
+          element={
+            <ProtectedRoute>
+              <TeamPage />
             </ProtectedRoute>
           }
         />
