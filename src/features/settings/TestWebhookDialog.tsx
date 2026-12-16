@@ -15,10 +15,20 @@ import { responseText } from './deliveryResult';
 
 const PING = 'webhook.test';
 
-/** Sends a test event of the chosen type to the business's webhook URL and shows how its server answered. */
-export function TestWebhookDialog({ onClose, onSent }: { onClose: () => void; onSent: () => void }) {
+/** Sends a test event of the chosen type to the business's webhook URL or one of its extra endpoints, and shows how its server answered. */
+export function TestWebhookDialog({ onClose, onSent, endpoints = [], hasPrimary = true, initialEndpoint = '' }: {
+  onClose: () => void;
+  onSent: () => void;
+  /** Extra endpoints the test can go to. */
+  endpoints?: { id: string; url: string; description: string }[];
+  /** Whether a primary webhook URL is set. */
+  hasPrimary?: boolean;
+  /** The endpoint to start with; '' is the primary URL. */
+  initialEndpoint?: string;
+}) {
   const events = useAsync(() => webhooksApi.listTestEventTypes(), 'test-event-types');
   const [eventType, setEventType] = useState(PING);
+  const [target, setTarget] = useState(initialEndpoint || (hasPrimary ? '' : endpoints[0]?.id ?? ''));
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<WebhookDelivery | null>(null);
 
@@ -30,7 +40,7 @@ export function TestWebhookDialog({ onClose, onSent }: { onClose: () => void; on
     setSending(true);
     setResult(null);
     try {
-      setResult(await webhooksApi.sendTestEvent(chosen.type === PING ? undefined : chosen.type));
+      setResult(await webhooksApi.sendTestEvent(chosen.type === PING ? undefined : chosen.type, target || undefined));
       onSent();
     } catch (err) {
       toast.error("Couldn't send the test event", { description: getErrorMessage(err) });
@@ -45,7 +55,7 @@ export function TestWebhookDialog({ onClose, onSent }: { onClose: () => void; on
         <DialogHeader>
           <DialogTitle>Send a test webhook</DialogTitle>
           <DialogDescription>
-            Sends a signed event to your webhook URL with sample data. Test events carry <code>"test": true</code> and an id starting with <code>evt_test_</code>: don't act on them as real.
+            Sends a signed event with sample data. Test events carry <code>"test": true</code> and an id starting with <code>evt_test_</code>: don't act on them as real.
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
@@ -53,6 +63,20 @@ export function TestWebhookDialog({ onClose, onSent }: { onClose: () => void; on
             <ErrorState inline message={events.error} onRetry={events.reload} />
           ) : (
             <div className="space-y-4">
+              {endpoints.length > 0 && (
+                <div className="space-y-2">
+                  <Label htmlFor="test-endpoint">Send to</Label>
+                  <select
+                    id="test-endpoint"
+                    value={target}
+                    onChange={(e) => { setTarget(e.target.value); setResult(null); }}
+                    className="h-9 w-full rounded-md border border-input bg-glass-control px-3 text-sm"
+                  >
+                    {hasPrimary && <option value="">Primary webhook URL</option>}
+                    {endpoints.map((ep) => <option key={ep.id} value={ep.id}>{ep.description ? `${ep.description} (${ep.url})` : ep.url}</option>)}
+                  </select>
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="test-event-type">Event</Label>
                 <select

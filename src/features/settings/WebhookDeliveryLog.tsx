@@ -95,14 +95,20 @@ function DeliveryDialog({ id, onClose, onResent }: { id: string; onClose: () => 
 }
 
 /** The business's webhook deliveries: what was sent, how its server answered, resend. */
-export function WebhookDeliveryLog({ reloadKey = 0, onUnavailable }: { reloadKey?: number; onUnavailable?: () => void }) {
+export function WebhookDeliveryLog({ reloadKey = 0, onUnavailable, endpoints = [] }: {
+  reloadKey?: number;
+  onUnavailable?: () => void;
+  /** Extra endpoints, to filter the log by; none hides the filter. */
+  endpoints?: { id: string; url: string; description: string }[];
+}) {
   const [page, setPage] = useState(1);
   const [state, setState] = useState<WebhookDeliveryState | ''>('');
+  const [endpoint, setEndpoint] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
 
   const deliveries = useAsync(
-    () => webhooksApi.listDeliveries({ state: state || undefined, limit: PER_PAGE, offset: (page - 1) * PER_PAGE }),
-    `deliveries:${page}:${state}:${reloadKey}`,
+    () => webhooksApi.listDeliveries({ state: state || undefined, endpoint: endpoint || undefined, limit: PER_PAGE, offset: (page - 1) * PER_PAGE }),
+    `deliveries:${page}:${state}:${endpoint}:${reloadKey}`,
   );
   const unavailable = deliveries.data === null;
   useEffect(() => {
@@ -120,6 +126,18 @@ export function WebhookDeliveryLog({ reloadKey = 0, onUnavailable }: { reloadKey
           <h2 className="font-heading text-base font-semibold">Delivery log</h2>
           <p className="text-sm text-muted-foreground">Every webhook we sent you, and how your server answered.</p>
         </div>
+        {endpoints.length > 0 && (
+          <select
+            aria-label="Filter by endpoint"
+            value={endpoint}
+            onChange={(e) => { setEndpoint(e.target.value); setPage(1); }}
+            className="h-9 max-w-[16rem] rounded-md border border-input bg-glass-control px-3 text-sm"
+          >
+            <option value="">All endpoints</option>
+            <option value="primary">Primary URL</option>
+            {endpoints.map((ep) => <option key={ep.id} value={ep.id}>{ep.description || ep.url}</option>)}
+          </select>
+        )}
         <select
           aria-label="Filter by state"
           value={state}
