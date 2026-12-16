@@ -1,4 +1,3 @@
-import { toast } from 'sonner';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
@@ -21,8 +20,9 @@ import {
 import * as apiKeysApi from '@/api/api-keys';
 import * as authApi from '@/api/auth';
 import { getErrorMessage } from '@/api/client';
-import type { APIKey, CreateAPIKeyResponse } from '@/types/api-key';
-import { Plus, Trash2, Copy, Check, AlertCircle, Eye, EyeOff, Fingerprint, Smartphone } from 'lucide-react';
+import type { APIKey, APIKeyScope, CreateAPIKeyResponse } from '@/types/api-key';
+import { Plus, Trash2, AlertCircle, Fingerprint, Smartphone, ShieldCheck } from 'lucide-react';
+import { KeyBadges, KeySecurityDialog, NewSecretsPanel } from './KeySecurity';
 import { formatDistanceToNow } from 'date-fns';
 
 export function APIKeysPage() {
@@ -42,8 +42,13 @@ export function APIKeysPage() {
   const [createError, setCreateError] = useState('');
 
   const [newKey, setNewKey] = useState<CreateAPIKeyResponse | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [showKey, setShowKey] = useState(false);
+  // Per-key security, when the API offers it.
+  const [scopes, setScopes] = useState<APIKeyScope[]>([]);
+  const [securityOn, setSecurityOn] = useState(false);
+  const [newScopes, setNewScopes] = useState<string[]>([]);
+  const [newRequireSig, setNewRequireSig] = useState(true);
+  const [securityKey, setSecurityKey] = useState<APIKey | null>(null);
+  const [secrets, setSecrets] = useState<{ title: string; created?: CreateAPIKeyResponse; signingSecret?: string } | null>(null);
 
   const [revoking, setRevoking] = useState<string | null>(null);
   const [revokeDialogOpen, setRevokeDialogOpen] = useState(false);
@@ -51,12 +56,15 @@ export function APIKeysPage() {
 
   const loadData = useCallback(async () => {
     try {
-      const [keysData, apiKeysMfaStatus, authMfaStatus] = await Promise.all([
+      const [keysData, apiKeysMfaStatus, authMfaStatus, scopeData] = await Promise.all([
         apiKeysApi.listAPIKeys(true),
         apiKeysApi.checkMFAStatus(),
         authApi.getMFAStatus(),
+        apiKeysApi.listScopes(),
       ]);
       setKeys(keysData);
+      setScopes(scopeData.scopes);
+      setSecurityOn(scopeData.security);
       setMfaEnabled(apiKeysMfaStatus.mfa_enabled);
       setTotpEnabled(authMfaStatus.totp_enabled);
       setPasskeyEnabled(authMfaStatus.passkey_enabled);
@@ -79,7 +87,12 @@ export function APIKeysPage() {
     setNewKeyName('');
     setTotpCode('');
     setCreateError('');
+    setNewScopes(scopes.map((s) => s.scope));
+    setNewRequireSig(true);
   };
+
+  // What the new key may do; sent only when the API offers per-key security.
+  const newKeySecurity = () => (securityOn ? { scopes: newScopes, require_signature: newRequireSig } : {});
 
   const handleCreateWithTOTP = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,6 +113,7 @@ export function APIKeysPage() {
       const result = await apiKeysApi.createAPIKey({
         name: newKeyName,
         totp_code: totpCode,
+        ...newKeySecurity(),
       });
       setNewKey(result);
       resetCreateState();
@@ -128,7 +142,7 @@ export function APIKeysPage() {
         setCreating(false);
         return;
       }
-      const result = await apiKeysApi.createAPIKeyWithPasskey(newKeyName, credential as PublicKeyCredential);
+      const result = await apiKeysApi.createAPIKeyWithPasskey(newKeyName, credential as PublicKeyCredential, newKeySecurity());
       setNewKey(result);
       resetCreateState();
       loadData();
@@ -141,6 +155,10 @@ export function APIKeysPage() {
 
   const proceedToVerify = () => {
     setCreateError('');
+    if (securityOn && newScopes.length === 0) {
+      setCreateError('Choose at least one permission');
+      return;
+    }
     if (totpEnabled && passkeyEnabled) {
       setCreateStep('method');
     } else if (passkeyEnabled) {
@@ -173,16 +191,6 @@ export function APIKeysPage() {
     }
   };
 
-  const copyToClipboard = async (text: string) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      toast.error("Couldn't copy the API key", { description: 'Reveal it and copy it manually. It is only shown once.' });
-    }
-  };
-
   const formatDate = (dateStr: string) => {
     return formatDistanceToNow(new Date(dateStr), { addSuffix: true });
   };
@@ -203,7 +211,7 @@ export function APIKeysPage() {
       <div className="flex items-center justify-between">
         <PageHeader title="API Keys" description="Manage API access" />
         {mfaEnabled && !showCreate && !newKey && (
-          <Button onClick={() => setShowCreate(true)} size="sm">
+          <Button onClick={() => { setNewScopes(scopes.map((sc) => sc.scope)); setNewRequireSig(true); setShowCreate(true); }} size="sm">
             <Plus className="mr-1 h-4 w-4" />
             New Key
           </Button>
@@ -230,29 +238,12 @@ export function APIKeysPage() {
 
       {/* New Key Created */}
       {newKey && (
-        <div className="rounded-lg border border-positive/25 bg-positive-subtle p-4 space-y-3">
-          <div>
-            <p className="text-sm font-medium text-positive-subtle-foreground">API key created</p>
-            <p className="text-sm text-positive-subtle-foreground">Copy it now. You won't see it again.</p>
-          </div>
-          <div>
-            <p className="text-xs text-positive-subtle-foreground mb-1">Name: {newKey.name}</p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 rounded bg-card px-3 py-2 font-mono text-sm border overflow-x-auto">
-                {showKey ? newKey.key : '•'.repeat(40)}
-              </code>
-              <Button size="icon" variant="outline" onClick={() => setShowKey(!showKey)} aria-label={showKey ? 'Hide API key' : 'Show API key'} aria-pressed={showKey}>
-                {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </Button>
-              <Button size="icon" variant="outline" onClick={() => copyToClipboard(newKey.key)} aria-label={copied ? 'API key copied' : 'Copy API key'}>
-                {copied ? <Check className="h-4 w-4 text-positive" /> : <Copy className="h-4 w-4" />}
-              </Button>
-            </div>
-          </div>
-          <Button variant="outline" size="sm" onClick={() => { setNewKey(null); setShowKey(false); }}>
-            Done
-          </Button>
-        </div>
+        <NewSecretsPanel title={`API key created: ${newKey.name}`} keyValue={newKey.key} signingSecret={newKey.signing_secret} onDone={() => setNewKey(null)} />
+      )}
+
+      {/* Secrets from a rotation or a new signing secret */}
+      {secrets && (
+        <NewSecretsPanel title={secrets.title} keyValue={secrets.created?.key} signingSecret={secrets.created?.signing_secret ?? secrets.signingSecret} onDone={() => setSecrets(null)} />
       )}
 
       {/* Create Form - Step 1 */}
@@ -278,6 +269,24 @@ export function APIKeysPage() {
                 autoFocus
               />
             </div>
+            {securityOn && (
+              <>
+                <fieldset className="space-y-1.5">
+                  <legend className="text-sm font-medium mb-1">Permissions</legend>
+                  {scopes.map((sc) => (
+                    <label key={sc.scope} className="flex items-start gap-2 text-sm">
+                      <input type="checkbox" className="mt-0.5" checked={newScopes.includes(sc.scope)}
+                        onChange={() => setNewScopes((c) => (c.includes(sc.scope) ? c.filter((x) => x !== sc.scope) : [...c, sc.scope]))} />
+                      <span><code>{sc.scope}</code> <span className="text-muted-foreground">{sc.description}</span></span>
+                    </label>
+                  ))}
+                </fieldset>
+                <label className="flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-0.5" checked={newRequireSig} onChange={(e) => setNewRequireSig(e.target.checked)} />
+                  <span>Require signed requests <span className="text-muted-foreground">(recommended). You'll get a signing secret with the key; IPs and expiry can be set after.</span></span>
+                </label>
+              </>
+            )}
             <div className="flex gap-2">
               <Button
                 disabled={!newKeyName.trim()}
@@ -422,9 +431,15 @@ export function APIKeysPage() {
                       <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-muted-foreground">
                         <code className="bg-muted px-1.5 py-0.5 rounded">{key.key_prefix}...</code>
                         <span>Created {formatDate(key.created_at)}</span>
-                        {key.last_used_at && <span>Used {formatDate(key.last_used_at)}</span>}
+                        {key.last_used_at && <span>Used {formatDate(key.last_used_at)}{key.last_used_ip ? ` from ${key.last_used_ip}` : ''}</span>}
                       </div>
+                      <KeyBadges apiKey={key} />
                     </div>
+                    {securityOn && (
+                      <Button variant="ghost" size="sm" onClick={() => setSecurityKey(key)} aria-label={`Security settings for ${key.name}`} title="Security" className="shrink-0">
+                        <ShieldCheck className="h-4 w-4" />
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="sm"
@@ -466,6 +481,16 @@ export function APIKeysPage() {
           </Card>
         )}
       </div>
+
+      {securityKey && (
+        <KeySecurityDialog
+          apiKey={securityKey}
+          scopes={scopes}
+          onClose={() => setSecurityKey(null)}
+          onChanged={loadData}
+          onSecrets={setSecrets}
+        />
+      )}
 
       {/* Revoke Confirmation Dialog */}
       <AlertDialog open={revokeDialogOpen} onOpenChange={setRevokeDialogOpen}>
