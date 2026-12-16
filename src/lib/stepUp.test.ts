@@ -17,6 +17,10 @@ test('money and security routes need a step-up, with the method that changes som
     ['put', '/tenant/settings/webhook'],
     ['post', '/tenant/mfa/totp/disable'],
     ['delete', '/tenant/api-keys/key_1'],
+    ['post', '/tenant/webhooks/endpoints'],
+    ['patch', '/tenant/webhooks/endpoints/ep_1'],
+    ['post', '/tenant/webhooks/endpoints/ep_1/secret'],
+    ['delete', '/tenant/webhooks/endpoints/ep_1'],
   ];
   for (const [method, url] of protectedCalls) assert.ok(stepUpActionFor(method, url), `${method} ${url}`);
   assert.ok(stepUpActionFor('POST', 'http://127.0.0.1:8080/tenant/wallet/payments/invoice?x=1'));

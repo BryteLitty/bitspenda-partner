@@ -10,6 +10,9 @@ import { Copy, Eye, EyeOff, Check, AlertCircle, Send } from 'lucide-react';
 import * as payoutsApi from '@/api/payouts';
 import { WebhookDeliveryLog } from './WebhookDeliveryLog';
 import { TestWebhookDialog } from './TestWebhookDialog';
+import { WebhookEndpoints } from './WebhookEndpoints';
+import * as webhooksApi from '@/api/webhooks';
+import { useAsync } from '@/hooks/useAsync';
 import { getErrorMessage } from '@/api/client';
 import type { TenantStatus } from '@/types/payout';
 
@@ -24,7 +27,12 @@ export function WebhookSettingsPage() {
   const [showSecret, setShowSecret] = useState(false);
   const [savingWebhook, setSavingWebhook] = useState(false);
   const [copiedSecret, setCopiedSecret] = useState(false);
-  const [testOpen, setTestOpen] = useState(false);
+  // Which endpoint the test dialog opens on: '' is the primary URL; null is closed.
+  const [testTarget, setTestTarget] = useState<string | null>(null);
+  const [endpointsKey, setEndpointsKey] = useState(0);
+  // Null when the API does not offer extra endpoints yet.
+  const endpoints = useAsync(() => webhooksApi.listEndpoints(), `webhook-endpoints:${endpointsKey}`);
+  const endpointList = endpoints.data?.endpoints ?? [];
   const [logReload, setLogReload] = useState(0);
   // False when the API does not offer the delivery log yet.
   const [logAvailable, setLogAvailable] = useState(true);
@@ -176,7 +184,7 @@ export function WebhookSettingsPage() {
                 {savingWebhook ? <LoadingSpinner size="sm" /> : 'Save Webhook'}
               </Button>
               {status?.webhook_configured && logAvailable && (
-                <Button variant="outline" onClick={() => setTestOpen(true)}>
+                <Button variant="outline" onClick={() => setTestTarget('')}>
                   <Send aria-hidden="true" className="h-4 w-4" />Send test webhook
                 </Button>
               )}
@@ -223,9 +231,25 @@ export function WebhookSettingsPage() {
         </Card>
       </div>
 
-      <WebhookDeliveryLog reloadKey={logReload} onUnavailable={hideLog} />
+      {endpoints.data && (
+        <WebhookEndpoints
+          data={endpoints.data}
+          onChanged={() => { setEndpointsKey((n) => n + 1); setLogReload((n) => n + 1); }}
+          onTest={(id) => setTestTarget(id)}
+        />
+      )}
 
-      {testOpen && <TestWebhookDialog onClose={() => setTestOpen(false)} onSent={() => setLogReload((n) => n + 1)} />}
+      <WebhookDeliveryLog reloadKey={logReload} onUnavailable={hideLog} endpoints={endpointList} />
+
+      {testTarget !== null && (
+        <TestWebhookDialog
+          onClose={() => setTestTarget(null)}
+          onSent={() => setLogReload((n) => n + 1)}
+          endpoints={endpointList}
+          hasPrimary={!!status?.webhook_configured}
+          initialEndpoint={testTarget}
+        />
+      )}
 
       {/* Info */}
       <div className="text-sm text-muted-foreground p-4 rounded-lg border border-dashed">
