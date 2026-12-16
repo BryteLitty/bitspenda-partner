@@ -13,3 +13,15 @@ export function expiryToISO(date: string): string | null {
 export function isoToDateInput(iso?: string): string {
   return iso ? iso.slice(0, 10) : '';
 }
+
+/** What a key may do and from where: the same fields when creating and editing. */
+export interface KeySettings {
+  scopes: string[];
+  ipText: string;
+  expiry: string; // YYYY-MM-DD, or '' for none
+}
+
+/** The settings as the API takes them. */
+export function settingsToRequest(v: KeySettings): { scopes: string[]; allowed_ips: string[]; expires_at: string | null } {
+  return { scopes: v.scopes, allowed_ips: parseIPList(v.ipText), expires_at: expiryToISO(v.expiry) };
+}

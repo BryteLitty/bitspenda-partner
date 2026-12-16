@@ -16,6 +16,12 @@ export interface APIKey {
   is_expired?: boolean;
   last_used_ip?: string;
   rotated_from?: string;
+  /** Names the key in signed requests; public and permanent. */
+  client_id?: string;
+  /** Its sk_ key was shown, so it may be sent unsigned. */
+  legacy_key?: boolean;
+  /** The previous client secret still works until then. */
+  secret_grace_until?: string;
 }
 
 export interface APIKeyScope {
@@ -46,17 +52,19 @@ export interface CreateAPIKeyRequest {
   name: string;
   totp_code?: string; // 6-digit TOTP code for verification
   passkey_assertion?: object; // Passkey assertion for verification
-  require_signature?: boolean;
   scopes?: string[];
+  allowed_ips?: string[];
+  expires_at?: string;
 }
 
 export interface CreateAPIKeyResponse {
   id: string;
   name: string;
-  key: string;        // Full key - only shown once
+  key?: string;            // Full sk_ key, only from an API without per-key security - shown once
   key_prefix: string;
   created_at: string;
-  signing_secret?: string; // Signs requests (HMAC) - only shown once
+  client_id?: string;      // Public, permanent
+  client_secret?: string;  // Signs requests (HMAC) - shown once
 }
 
 export interface APIKeyListResponse {
