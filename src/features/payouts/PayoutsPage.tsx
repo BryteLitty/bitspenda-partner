@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { RefreshCw, Send, ArrowDownLeft, ArrowUpRight, Search, ArrowLeftRight, Info, Download } from 'lucide-react';
+import { RefreshCw, Send, ArrowDownLeft, ArrowUpRight, Search, ArrowLeftRight, Info, Download, Repeat, Smartphone } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -15,9 +15,13 @@ import { InvoiceDetailDialog, PaymentDetailDialog } from '@/features/transaction
 import { useAsync } from '@/hooks/useAsync';
 import * as payoutsApi from '@/api/payouts';
 import * as walletApi from '@/api/wallet';
+import * as stablecoinApi from '@/api/stablecoin';
+import * as swapsApi from '@/api/swaps';
 import type { Payout } from '@/types/payout';
 import type { Invoice, Payment } from '@/types/wallet';
-import { formatUsd, formatSats, formatCurrency, formatDateTime, formatNumber, satsToUsd } from '@/lib/format';
+import type { StablecoinCollection, StablecoinDeposit, StablecoinWithdrawal } from '@/types/stablecoin';
+import type { Swap } from '@/types/swap';
+import { formatUsd, formatSats, formatCurrency, formatDateTime, formatNumber, satsToUsd, toNumber } from '@/lib/format';
 import { statusLabel } from '@/lib/status';
 import { formatStablecoin } from '@/lib/stablecoin';
 import { depositCreditLabel } from '@/lib/deposit-payout';
@@ -29,7 +33,7 @@ import { downloadText } from '@/lib/download';
 const LOAD_LIMIT = 100;
 const PAGE_SIZE = 20;
 
-type TxType = 'payout' | 'deposit' | 'wallet_payment';
+type TxType = 'payout' | 'deposit' | 'wallet_payment' | 'swap' | 'stablecoin_deposit' | 'stablecoin_withdrawal' | 'collection';
 
 interface Tx {
   id: string;
@@ -40,24 +44,52 @@ interface Tx {
   createdAt: string;
   amount: string;
   amountSub?: string;
-  original: Payout | Invoice | Payment;
+  original: TransactionRow['original'];
 }
 
 const TYPE_META: Record<TxType, { label: string; icon: React.ReactNode }> = {
   payout: { label: 'Payout', icon: <Send className="h-3.5 w-3.5" /> },
   deposit: { label: 'Deposit', icon: <ArrowDownLeft className="h-3.5 w-3.5" /> },
   wallet_payment: { label: 'Wallet payment', icon: <ArrowUpRight className="h-3.5 w-3.5" /> },
+  swap: { label: 'Swap', icon: <Repeat className="h-3.5 w-3.5" /> },
+  stablecoin_deposit: { label: 'Stablecoin deposit', icon: <ArrowDownLeft className="h-3.5 w-3.5" /> },
+  stablecoin_withdrawal: { label: 'Stablecoin withdrawal', icon: <ArrowUpRight className="h-3.5 w-3.5" /> },
+  collection: { label: 'Mobile money collection', icon: <Smartphone className="h-3.5 w-3.5" /> },
 };
 
-const TYPE_PLURAL: Record<TxType, string> = { payout: 'payouts', deposit: 'deposits', wallet_payment: 'wallet payments' };
+const TYPE_PLURAL: Record<TxType, string> = {
+  payout: 'payouts', deposit: 'deposits', wallet_payment: 'wallet payments', swap: 'swaps',
+  stablecoin_deposit: 'stablecoin deposits', stablecoin_withdrawal: 'stablecoin withdrawals', collection: 'collections',
+};
+
+// Types with a detail dialog on this page; the others are shown in full on the Wallet page.
+const HAS_DETAIL = new Set<TxType>(['payout', 'deposit', 'wallet_payment']);
+
+// Stablecoin lists are refused (403/404) when stablecoins are not enabled for the business:
+// that is an empty list, not a failure. Any other error is a failure (null).
+async function stablecoinList<T>(load: () => Promise<T[]>): Promise<T[] | null> {
+  try {
+    return await load();
+  } catch (err) {
+    return stablecoinApi.isStablecoinUnavailable(err) ? [] : null;
+  }
+}
+
+// A BTC amount in major units as sats; stablecoins as themselves.
+const assetAmount = (amount: string, asset: string) =>
+  asset === 'BTC' ? formatSats(Math.round((toNumber(amount) ?? 0) * 100_000_000)) : formatStablecoin(amount, asset);
 
 async function loadTransactions() {
-  const [payouts, stats, invoices, payments, rate] = await Promise.all([
+  const [payouts, stats, invoices, payments, rate, swaps, stableDeposits, stableWithdrawals, collections] = await Promise.all([
     payoutsApi.listPayouts({ page: 1, per_page: LOAD_LIMIT }),
     payoutsApi.getPayoutStats(),
     walletApi.listInvoices(LOAD_LIMIT, 0).catch(() => null),
     walletApi.listPayments(LOAD_LIMIT, 0).catch(() => null),
     walletApi.getBTCRate().catch(() => null),
+    stablecoinList(() => swapsApi.listSwaps(LOAD_LIMIT)),
+    stablecoinList(() => stablecoinApi.listStablecoinDeposits(LOAD_LIMIT)),
+    stablecoinList(() => stablecoinApi.listStablecoinWithdrawals(LOAD_LIMIT)),
+    stablecoinList(() => stablecoinApi.listCollections(LOAD_LIMIT)),
   ]);
   return {
     payouts: payouts.data ?? [],
@@ -67,8 +99,15 @@ async function loadTransactions() {
     invoiceTotal: invoices?.total ?? 0,
     payments: payments?.data ?? [],
     paymentTotal: payments?.total ?? 0,
+    swaps: swaps ?? [],
+    stableDeposits: stableDeposits ?? [],
+    stableWithdrawals: stableWithdrawals ?? [],
+    collections: collections ?? [],
     // These lists are optional for the page, but an export without them would look complete.
-    failed: { payout: false, deposit: invoices === null, wallet_payment: payments === null } satisfies Record<TxType, boolean>,
+    failed: {
+      payout: false, deposit: invoices === null, wallet_payment: payments === null, swap: swaps === null,
+      stablecoin_deposit: stableDeposits === null, stablecoin_withdrawal: stableWithdrawals === null, collection: collections === null,
+    } satisfies Record<TxType, boolean>,
     btcUsd: rate?.btc_usd && rate.btc_usd > 0 ? rate.btc_usd : null,
   };
 }
@@ -108,6 +147,28 @@ export function PayoutsPage() {
         reference: pay.reference, details: (pay.fee_sats ?? 0) > 0 ? `Fee ${formatSats(pay.fee_sats)}` : undefined,
         ...sats(pay.amount_sats),
       })),
+      ...data.swaps.map((sw: Swap): Tx => ({
+        id: sw.id, type: 'swap', status: sw.status, original: sw, createdAt: sw.confirmed_at ?? sw.created_at,
+        reference: sw.reference || `Swap ${sw.from_asset} → ${sw.to_asset}`,
+        details: `${assetAmount(sw.send_amount, sw.from_asset)} → ${sw.to_asset}`,
+        // A failed swap received nothing: the amount sent went back to the balance.
+        amount: sw.status === 'failed' ? '—' : assetAmount(sw.receive_amount, sw.to_asset),
+      })),
+      ...data.stableDeposits.map((d: StablecoinDeposit): Tx => ({
+        id: d.id, type: 'stablecoin_deposit', status: 'credited', original: d, createdAt: d.credited_at,
+        reference: d.tx_hash || d.id, details: `${d.asset} on ${d.chain}`,
+        amount: formatStablecoin(d.credited, d.asset),
+      })),
+      ...data.stableWithdrawals.map((w: StablecoinWithdrawal): Tx => ({
+        id: w.reference, type: 'stablecoin_withdrawal', status: w.status, original: w, createdAt: w.created_at,
+        reference: w.reference, details: w.address,
+        amount: formatStablecoin(w.amount, w.asset),
+      })),
+      ...data.collections.map((c: StablecoinCollection): Tx => ({
+        id: c.reference, type: 'collection', status: c.status, original: c, createdAt: c.created_at,
+        reference: c.reference, details: `${c.phone} · ${formatCurrency(c.amount, c.currency)}`,
+        amount: c.status === 'failed' ? '—' : formatStablecoin(c.credited, c.asset),
+      })),
     ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [data]);
 
@@ -125,16 +186,22 @@ export function PayoutsPage() {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const rows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  const truncated = data && (data.payoutTotal > data.payouts.length || data.invoiceTotal > data.invoices.length || data.paymentTotal > data.payments.length);
-  const filtersActive = !!(typeFilter || statusFilter || query);
-  // The export hint only applies when a type the current filter includes is cut off.
+  // Lists without a total are cut off when they come back full.
+  const full = (n: number) => n >= LOAD_LIMIT;
   const truncatedByType: Record<TxType, boolean> | null = data
     ? {
         payout: data.payoutTotal > data.payouts.length,
         deposit: data.invoiceTotal > data.invoices.length,
         wallet_payment: data.paymentTotal > data.payments.length,
+        swap: full(data.swaps.length),
+        stablecoin_deposit: full(data.stableDeposits.length),
+        stablecoin_withdrawal: full(data.stableWithdrawals.length),
+        collection: full(data.collections.length),
       }
     : null;
+  const truncated = !!truncatedByType && Object.values(truncatedByType).some(Boolean);
+  const filtersActive = !!(typeFilter || statusFilter || query);
+  // The export hint only applies when a type the current filter includes is cut off.
   const exportTruncated = !!truncatedByType && (typeFilter ? truncatedByType[typeFilter] : Object.values(truncatedByType).some(Boolean));
   // A list that failed to load would be silently missing from the file: no export then.
   const exportMissing = data ? (Object.keys(TYPE_META) as TxType[]).filter((t) => data.failed[t] && (!typeFilter || typeFilter === t)) : [];
@@ -160,7 +227,7 @@ export function PayoutsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Transactions"
-        description="Payouts, wallet deposits and wallet payments in one place."
+        description="Payouts, deposits, payments, swaps and collections in one place."
         actions={
           <Button variant="outline" onClick={reload} disabled={loading || refreshing}>
             <RefreshCw aria-hidden="true" className={cn('h-4 w-4', refreshing && 'animate-spin')} />
@@ -206,6 +273,10 @@ export function PayoutsPage() {
                   <option value="payout">Payouts</option>
                   <option value="deposit">Deposits</option>
                   <option value="wallet_payment">Wallet payments</option>
+                  <option value="swap">Swaps</option>
+                  <option value="stablecoin_deposit">Stablecoin deposits</option>
+                  <option value="stablecoin_withdrawal">Stablecoin withdrawals</option>
+                  <option value="collection">Mobile money collections</option>
                 </select>
                 <select
                   aria-label="Filter by status"
@@ -249,7 +320,7 @@ export function PayoutsPage() {
                   }
                 />
               ) : (
-                <EmptyState icon={<ArrowLeftRight />} title="No transactions yet" description="Payouts, deposits and wallet payments will appear here." />
+                <EmptyState icon={<ArrowLeftRight />} title="No transactions yet" description="Payouts, deposits, payments, swaps and collections will appear here." />
               )
             ) : (
               <TableContainer className={cn(refreshing && 'opacity-60')}>
@@ -271,14 +342,18 @@ export function PayoutsPage() {
                       rows.map((t) => {
                         const meta = TYPE_META[t.type];
                         return (
-                          <Tr key={`${t.type}-${t.id}`} interactive>
+                          <Tr key={`${t.type}-${t.id}`} interactive={HAS_DETAIL.has(t.type)}>
                             <Td>
                               <div className="flex items-center gap-3">
                                 <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-glass-control text-muted-foreground">{meta.icon}</span>
                                 <div className="min-w-0">
-                                  <RowAction onClick={() => setSelected(t)} className="block max-w-[16rem] truncate font-medium" aria-label={`View ${meta.label.toLowerCase()} ${t.reference}`}>
-                                    {t.reference}
-                                  </RowAction>
+                                  {HAS_DETAIL.has(t.type) ? (
+                                    <RowAction onClick={() => setSelected(t)} className="block max-w-[16rem] truncate font-medium" aria-label={`View ${meta.label.toLowerCase()} ${t.reference}`}>
+                                      {t.reference}
+                                    </RowAction>
+                                  ) : (
+                                    <span className="block max-w-[16rem] truncate font-medium" title={t.reference}>{t.reference}</span>
+                                  )}
                                   {t.details && <p className="num max-w-[16rem] truncate text-xs text-muted-foreground" title={t.details}>{t.details}</p>}
                                   <p className="text-xs text-muted-foreground md:hidden">{meta.label}</p>
                                 </div>
@@ -306,7 +381,7 @@ export function PayoutsPage() {
                 {truncated && (
                   <p className="flex items-start gap-2 text-xs text-muted-foreground">
                     <Info aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    Showing the latest {LOAD_LIMIT} of each type. Use the Wallet page for older deposits and payments.
+                    Showing the latest {LOAD_LIMIT} of each type. Use the Wallet page for older wallet activity.
                   </p>
                 )}
               </div>
