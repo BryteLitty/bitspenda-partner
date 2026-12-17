@@ -100,6 +100,12 @@ export function storeTestSession(accessToken: string, refreshToken: string): voi
   safeSetItem(refreshKey, refreshToken);
 }
 
+/** Removes test mode's sign-in from storage only. The tab's state is left alone, so nothing
+ *  re-renders as signed out (and flashes the sign-in page) before the page reloads into live. */
+export function clearTestSession(): void {
+  for (const key of TEST_KEYS) safeRemoveItem(key);
+}
+
 function newSessionId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
