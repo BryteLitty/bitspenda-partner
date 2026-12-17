@@ -23,6 +23,7 @@ const PROTECTED: { method: string; path: RegExp; action: string }[] = [
   { method: 'delete', path: /^\/tenant\/team\/members\/[^/]+$/, action: 'Remove this team member' },
   { method: 'post', path: /^\/tenant\/wallet\/payments\/ln-address$/, action: 'Send to this Lightning address' },
   { method: 'post', path: /^\/tenant\/wallet\/stablecoin-withdrawals$/, action: 'Send this withdrawal' },
+  { method: 'post', path: /^\/tenant\/wallet\/swaps$/, action: 'Make this swap' },
   { method: 'put', path: /^\/tenant\/checkout\/settings$/, action: 'Save your checkout settlement settings' },
   { method: 'put', path: /^\/tenant\/checkout\/lightning-address$/, action: 'Change your Lightning address' },
   { method: 'delete', path: /^\/tenant\/checkout\/lightning-address$/, action: 'Turn off your Lightning address' },
