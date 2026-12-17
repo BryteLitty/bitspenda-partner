@@ -72,7 +72,12 @@ function AssetSelect({ label, assets, value, onChange }: { label: string; assets
           <ChevronDown aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-40 p-1">
+      {/*
+        The dialog and this popover ship different copies of Radix's layer
+        code, so the dialog's "nothing outside me is clickable" rule also
+        hits this list (portalled to <body>). Turn clicks back on for it.
+      */}
+      <PopoverContent align="end" className="w-40 p-1" style={{ pointerEvents: 'auto' }}>
         <ul role="listbox" aria-label={label}>
           {assets.map((asset) => (
             <li key={asset}>
