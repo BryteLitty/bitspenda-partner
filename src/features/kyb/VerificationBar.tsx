@@ -3,7 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { toast } from 'sonner';
 import * as kybApi from '@/api/kyb';
 import { getErrorMessage } from '@/api/client';
-import { TEST_MODE_AVAILABLE } from '@/lib/sandbox';
+import { TEST_MODE_AVAILABLE, TEST_REASON_KEY } from '@/lib/sandbox';
 import { cn } from '@/lib/utils';
 import type { KYBStatus } from '@/types/kyb';
 import { enterTestMode } from '@/features/sandbox/testMode';
@@ -52,6 +52,11 @@ export function VerificationBar() {
   const openTestMode = async () => {
     setOpening(true);
     try {
+      try {
+        localStorage.setItem(TEST_REASON_KEY, 'unverified'); // the Test mode bar says why
+      } catch {
+        // Only the bar's wording depends on it.
+      }
       await enterTestMode();
     } catch (err) {
       toast.error(getErrorMessage(err));

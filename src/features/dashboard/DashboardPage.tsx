@@ -320,10 +320,7 @@ export function DashboardPage() {
             </Link>
           </section>
 
-          <TodayOverview btcUsd={data?.btcUsd ?? null} version={limitsVersion} />
-
-          <DailyLimitsCard version={limitsVersion} />
-
+          {/* The trend, in view on opening the page. */}
           <section aria-label="Last 7 days" className="grid gap-4 lg:grid-cols-2">
             <ChartCard
               title="Payout volume, last 7 days"
@@ -398,6 +395,11 @@ export function DashboardPage() {
               </ResponsiveContainer>
             </ChartCard>
           </section>
+
+          <TodayOverview btcUsd={data?.btcUsd ?? null} version={limitsVersion} />
+
+          <DailyLimitsCard version={limitsVersion} />
+
 
           <Card className="overflow-hidden">
             <div className="flex items-center justify-between gap-3 px-5 py-4">
