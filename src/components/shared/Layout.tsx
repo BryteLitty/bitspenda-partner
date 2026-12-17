@@ -29,7 +29,7 @@ import {
   FlaskConical,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { IS_SANDBOX, LIVE_DASHBOARD_URL } from '@/lib/sandbox';
+import { IN_APP_TEST_MODE, IS_SANDBOX, IS_SANDBOX_BUILD, LIVE_DASHBOARD_URL, setTestMode } from '@/lib/sandbox';
 import { TestModeSwitch } from '@/features/sandbox/TestModeSwitch';
 import { SandboxBar } from '@/features/sandbox/SandboxBar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -220,8 +220,9 @@ export function Layout({ children }: LayoutProps) {
       // The local session ends regardless; the server token expires on its own.
     } finally {
       logout();
-      // The sandbox has no sign-in page of its own: signing out returns to live.
-      if (IS_SANDBOX) window.location.assign(`${LIVE_DASHBOARD_URL}/dashboard`);
+      // Test mode has no sign-in of its own: signing out of it returns to live.
+      if (IN_APP_TEST_MODE) setTestMode(false);
+      else if (IS_SANDBOX_BUILD) window.location.assign(`${LIVE_DASHBOARD_URL}/dashboard`);
       else navigate('/login');
     }
   };
