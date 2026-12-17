@@ -9,6 +9,7 @@ import { useAuthStore } from '@/stores/authStore';
 import * as authApi from '@/api/auth';
 import { getErrorMessage } from '@/api/client';
 import { ArrowLeft, CheckCircle } from 'lucide-react';
+import { landAfterSignIn } from '@/features/sandbox/testMode';
 
 export function AcceptInvitePage() {
   const { token } = useParams<{ token: string }>();
@@ -48,7 +49,7 @@ export function AcceptInvitePage() {
       // Auto-login if tokens are returned
       if (result.access_token && result.refresh_token) {
         signIn(result.access_token, result.refresh_token);
-        navigate('/dashboard');
+        await landAfterSignIn(() => navigate('/dashboard'));
       } else {
         // Fallback to success message if auto-login failed
         setSuccess(true);
