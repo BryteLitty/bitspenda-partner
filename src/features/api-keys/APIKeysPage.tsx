@@ -72,7 +72,8 @@ export function APIKeysPage() {
       const [keysData, apiKeysMfaStatus, authMfaStatus, scopeData] = await Promise.all([
         apiKeysApi.listAPIKeys(true),
         apiKeysApi.checkMFAStatus(),
-        authApi.getMFAStatus(),
+        // The sandbox holds no 2FA of its own (and refuses the call); it asks for no factor.
+        IS_SANDBOX ? Promise.resolve({ totp_enabled: false, passkey_enabled: false }) : authApi.getMFAStatus(),
         apiKeysApi.listScopes(),
       ]);
       setKeys(keysData);
