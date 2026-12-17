@@ -20,9 +20,10 @@ import { CheckoutSettingsPage } from '@/features/checkout/CheckoutSettingsPage';
 import { PaymentLinksPage } from '@/features/checkout/PaymentLinksPage';
 import { CheckoutSessionsPage } from '@/features/checkout/CheckoutSessionsPage';
 import { KYBPage } from '@/features/kyb/KYBPage';
+import { VerifyOnLivePage } from '@/features/kyb/VerifyOnLivePage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
 import { TeamPage } from '@/features/team/TeamPage';
-import { IS_SANDBOX } from '@/lib/sandbox';
+import { IN_APP_TEST_MODE, IS_SANDBOX } from '@/lib/sandbox';
 import { SandboxHandoffPage } from '@/features/sandbox/SandboxHandoffPage';
 import { SandboxSignInPage } from '@/features/sandbox/SandboxSignInPage';
 import { TestValuesPage } from '@/features/sandbox/TestValuesPage';
@@ -211,7 +212,7 @@ export default function App() {
           path="/kyb"
           element={
             <ProtectedRoute>
-              <KYBPage />
+              {IN_APP_TEST_MODE ? <VerifyOnLivePage /> : <KYBPage />}
             </ProtectedRoute>
           }
         />

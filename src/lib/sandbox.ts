@@ -28,15 +28,31 @@ export const IN_APP_TEST_MODE = TEST_MODE_AVAILABLE && storedMode() === 'test';
 /** True whenever this page shows the sandbox: test data, simulated providers, no real money. */
 export const IS_SANDBOX = IS_SANDBOX_BUILD || IN_APP_TEST_MODE;
 
-/** Switches this browser between live and test mode and reloads onto the dashboard. */
-export function setTestMode(on: boolean): void {
+/** Remembers that this browser was put in test mode because the business isn't verified,
+ *  so the Test mode bar can say why. Cleared on leaving test mode. */
+export const TEST_REASON_KEY = 'bitspenda_test_mode_reason';
+
+/** True when test mode was opened because the business isn't verified yet. */
+export const IN_TEST_MODE_UNVERIFIED = (() => {
+  try {
+    return IN_APP_TEST_MODE && localStorage.getItem(TEST_REASON_KEY) === 'unverified';
+  } catch {
+    return false;
+  }
+})();
+
+/** Switches this browser between live and test mode and reloads onto `path` (the dashboard by default). */
+export function setTestMode(on: boolean, path = '/dashboard'): void {
   try {
     if (on) localStorage.setItem(MODE_STORAGE_KEY, 'test');
-    else localStorage.removeItem(MODE_STORAGE_KEY);
+    else {
+      localStorage.removeItem(MODE_STORAGE_KEY);
+      localStorage.removeItem(TEST_REASON_KEY);
+    }
   } catch {
     // Storage unavailable: the page stays in the mode it loaded in.
   }
-  window.location.assign('/dashboard');
+  window.location.assign(path.startsWith('/') && !path.startsWith('//') ? path : '/dashboard');
 }
 
 // Another tab switched mode: follow it, so no tab keeps showing the other mode's data.
