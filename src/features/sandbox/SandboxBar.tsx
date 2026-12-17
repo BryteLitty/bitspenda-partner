@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { LIVE_DASHBOARD_URL } from '@/lib/sandbox';
+import { IN_APP_TEST_MODE, LIVE_DASHBOARD_URL } from '@/lib/sandbox';
+import { leaveTestMode } from './testMode';
 
 /** Always-on stripe across the sandbox dashboard, so test data is never mistaken for live. */
 export function SandboxBar() {
@@ -16,9 +17,15 @@ export function SandboxBar() {
         <Link to="/sandbox/test-values" className="underline underline-offset-2 hover:no-underline">
           Test values
         </Link>
-        <a href={`${LIVE_DASHBOARD_URL}/dashboard`} className="underline underline-offset-2 hover:no-underline">
-          Back to live
-        </a>
+        {IN_APP_TEST_MODE ? (
+          <button type="button" onClick={() => void leaveTestMode()} className="underline underline-offset-2 hover:no-underline">
+            Back to live
+          </button>
+        ) : (
+          <a href={`${LIVE_DASHBOARD_URL}/dashboard`} className="underline underline-offset-2 hover:no-underline">
+            Back to live
+          </a>
+        )}
       </span>
     </div>
   );

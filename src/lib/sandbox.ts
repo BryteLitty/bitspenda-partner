@@ -1,20 +1,57 @@
 // Build settings; absent when this module runs outside Vite (the unit tests run under Node).
 const env: Partial<ImportMetaEnv> = (import.meta as { env?: ImportMetaEnv }).env ?? {};
 
-/** True in the sandbox (test mode) build: test data, simulated providers, no real money. */
-export const IS_SANDBOX = env.VITE_SANDBOX === 'true';
+/** True in the separate sandbox build (being retired for the in-app switch below). */
+export const IS_SANDBOX_BUILD = env.VITE_SANDBOX === 'true';
 
-/** Where test mode lives; empty on a live build that doesn't offer it yet. */
-export const SANDBOX_DASHBOARD_URL = (env.VITE_SANDBOX_DASHBOARD_URL || '').replace(/\/+$/, '');
+/** The sandbox engine. Set on a live build, it turns on the in-app Test mode switch. */
+export const SANDBOX_API_URL = (env.VITE_SANDBOX_API_URL || '').replace(/\/+$/, '');
+
+/** Live builds with a sandbox engine offer Test mode inside the same dashboard. */
+export const TEST_MODE_AVAILABLE = !IS_SANDBOX_BUILD && SANDBOX_API_URL.startsWith('https://');
+
+// The mode this browser is in, shared by its tabs. Read once at page load: switching reloads
+// the page, so the API address and the stored sign-in always match the mode.
+export const MODE_STORAGE_KEY = 'bitspenda_dashboard_mode';
+
+function storedMode(): string | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage.getItem(MODE_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Test mode inside the live dashboard: the sandbox engine, test data, no real money. */
+export const IN_APP_TEST_MODE = TEST_MODE_AVAILABLE && storedMode() === 'test';
+
+/** True whenever this page shows the sandbox: test data, simulated providers, no real money. */
+export const IS_SANDBOX = IS_SANDBOX_BUILD || IN_APP_TEST_MODE;
+
+/** Switches this browser between live and test mode and reloads onto the dashboard. */
+export function setTestMode(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(MODE_STORAGE_KEY, 'test');
+    else localStorage.removeItem(MODE_STORAGE_KEY);
+  } catch {
+    // Storage unavailable: the page stays in the mode it loaded in.
+  }
+  window.location.assign('/dashboard');
+}
+
+// Another tab switched mode: follow it, so no tab keeps showing the other mode's data.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === MODE_STORAGE_KEY || event.key === null) {
+      const nowTest = TEST_MODE_AVAILABLE && storedMode() === 'test';
+      if (nowTest !== IN_APP_TEST_MODE) window.location.reload();
+    }
+  });
+}
+
 
 /** The live dashboard, where members sign in and manage their team and security. */
 export const LIVE_DASHBOARD_URL = (env.VITE_LIVE_DASHBOARD_URL || 'https://partner.bitspenda.app').replace(/\/+$/, '');
-
-/** The sandbox page that takes a sign-in pass from live. The pass rides in the URL fragment,
- *  which browsers never send to a server, so it stays out of logs and referrers. */
-export function sandboxHandoffURL(pass: string): string {
-  return `${SANDBOX_DASHBOARD_URL}/sandbox-handoff#pass=${encodeURIComponent(pass)}`;
-}
 
 /** Reads the pass from a handoff URL fragment. */
 export function passFromHash(hash: string): string | null {
