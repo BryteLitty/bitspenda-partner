@@ -34,7 +34,7 @@ import { TestModeSwitch } from '@/features/sandbox/TestModeSwitch';
 import { SandboxBar } from '@/features/sandbox/SandboxBar';
 import { VerificationBar } from '@/features/kyb/VerificationBar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { useAuthStore } from '@/stores/authStore';
+import { clearTestSession, useAuthStore } from '@/stores/authStore';
 import * as authApi from '@/api/auth';
 import * as payoutsApi from '@/api/payouts';
 import * as messagingApi from '@/api/messaging';
@@ -220,11 +220,16 @@ export function Layout({ children }: LayoutProps) {
     } catch {
       // The local session ends regardless; the server token expires on its own.
     } finally {
-      logout();
-      // Test mode has no sign-in of its own: signing out of it returns to live.
-      if (IN_APP_TEST_MODE) setTestMode(false);
-      else if (IS_SANDBOX_BUILD) window.location.assign(`${LIVE_DASHBOARD_URL}/dashboard`);
-      else navigate('/login');
+      // Test mode has no sign-in of its own: signing out of it returns to live. Its sign-in is
+      // cleared from storage only, so the sign-in page doesn't flash before live loads.
+      if (IN_APP_TEST_MODE) {
+        clearTestSession();
+        setTestMode(false);
+      } else {
+        logout();
+        if (IS_SANDBOX_BUILD) window.location.assign(`${LIVE_DASHBOARD_URL}/dashboard`);
+        else navigate('/login');
+      }
     }
   };
 

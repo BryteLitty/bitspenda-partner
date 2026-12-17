@@ -3,7 +3,7 @@ import * as authApi from '@/api/auth';
 import * as kybApi from '@/api/kyb';
 import * as sandboxApi from '@/api/sandbox';
 import { SANDBOX_API_URL, TEST_MODE_AVAILABLE, TEST_REASON_KEY, setTestMode } from '@/lib/sandbox';
-import { storeTestSession, useAuthStore } from '@/stores/authStore';
+import { clearTestSession, storeTestSession, useAuthStore } from '@/stores/authStore';
 
 /** Live: signs this member in to the sandbox with a one-use pass, then reloads in test mode.
  *  The pass is the only thing sent to the sandbox engine; the live sign-in never is. */
@@ -48,6 +48,8 @@ export async function leaveTestMode(path?: string): Promise<void> {
   } catch {
     // The test sign-in ends here regardless; the server token expires on its own.
   }
-  useAuthStore.getState().logout();
+  // Not the store's logout: that marks this tab signed out at once, and the route guard shows the
+  // sign-in page until the reload lands on live.
+  clearTestSession();
   setTestMode(false, path);
 }
