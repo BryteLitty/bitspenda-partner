@@ -22,6 +22,7 @@ import * as apiKeysApi from '@/api/api-keys';
 import * as authApi from '@/api/auth';
 import { getErrorMessage } from '@/api/client';
 import { cn } from '@/lib/utils';
+import { IS_SANDBOX } from '@/lib/sandbox';
 import type { APIKey, APIKeyScope, CreateAPIKeyResponse } from '@/types/api-key';
 import { Plus, Trash2, AlertCircle, Fingerprint, Smartphone, Pencil } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
@@ -134,6 +135,20 @@ export function APIKeysPage() {
     setCreateError('');
     try {
       created(await apiKeysApi.createAPIKey({ name: newKeyName.trim(), totp_code: totpCode, ...newKeySecurity() }));
+    } catch (err) {
+      setCreateError(getErrorMessage(err));
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  // Test mode asks for no second factor: the member arrived from a live sign-in that passed
+  // its own, and test keys move no money.
+  const createTestKey = async () => {
+    setCreating(true);
+    setCreateError('');
+    try {
+      created(await apiKeysApi.createAPIKey({ name: newKeyName.trim(), ...newKeySecurity() }));
     } catch (err) {
       setCreateError(getErrorMessage(err));
     } finally {
@@ -262,8 +277,12 @@ export function APIKeysPage() {
           <CardContent className="space-y-5 pt-6">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 className="font-medium">Confirm it's you</h2>
-                <p className="text-sm text-muted-foreground">Check the key, then confirm with your {totpEnabled && passkeyEnabled ? 'passkey or authenticator code' : passkeyEnabled ? 'passkey' : 'authenticator code'}.</p>
+                <h2 className="font-medium">{IS_SANDBOX ? 'Check the test key' : "Confirm it's you"}</h2>
+                <p className="text-sm text-muted-foreground">
+                  {IS_SANDBOX
+                    ? 'Test keys work only in test mode and move no money.'
+                    : `Check the key, then confirm with your ${totpEnabled && passkeyEnabled ? 'passkey or authenticator code' : passkeyEnabled ? 'passkey' : 'authenticator code'}.`}
+                </p>
               </div>
               <Button variant="outline" size="sm" onClick={() => { setCreateError(''); setCreateStep('form'); }}>
                 <Pencil className="mr-1 h-3.5 w-3.5" />
@@ -290,6 +309,12 @@ export function APIKeysPage() {
 
             {createError && <ErrorNote message={createError} />}
 
+            {IS_SANDBOX ? (
+              <Button size="sm" onClick={createTestKey} disabled={creating}>
+                {creating ? <LoadingSpinner size="sm" /> : 'Create test key'}
+              </Button>
+            ) : (
+              <>
             {totpEnabled && passkeyEnabled && (
               <div role="radiogroup" aria-label="Confirm with" className="inline-flex gap-1 rounded-lg border p-1">
                 {([['passkey', 'Passkey', Fingerprint], ['totp', 'Authenticator code', Smartphone]] as const).map(([m, label, Icon]) => (
@@ -332,6 +357,8 @@ export function APIKeysPage() {
               <Button size="sm" onClick={createWithPasskey} disabled={creating}>
                 {creating ? <LoadingSpinner size="sm" /> : <><Fingerprint className="mr-1 h-4 w-4" />Create key with passkey</>}
               </Button>
+            )}
+              </>
             )}
           </CardContent>
         </Card>
