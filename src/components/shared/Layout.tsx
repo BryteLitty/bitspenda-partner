@@ -32,6 +32,7 @@ import { Button } from '@/components/ui/button';
 import { IN_APP_TEST_MODE, IS_SANDBOX, IS_SANDBOX_BUILD, LIVE_DASHBOARD_URL, setTestMode } from '@/lib/sandbox';
 import { TestModeSwitch } from '@/features/sandbox/TestModeSwitch';
 import { SandboxBar } from '@/features/sandbox/SandboxBar';
+import { VerificationBar } from '@/features/kyb/VerificationBar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useAuthStore } from '@/stores/authStore';
 import * as authApi from '@/api/auth';
@@ -239,7 +240,7 @@ export function Layout({ children }: LayoutProps) {
 
   return (
     <div className="min-h-screen">
-      {IS_SANDBOX && <SandboxBar />}
+      {IS_SANDBOX ? <SandboxBar /> : <VerificationBar />}
       <LiquidBackdrop variant="still" />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow-overlay">
         Skip to content

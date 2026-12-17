@@ -22,7 +22,8 @@ import * as apiKeysApi from '@/api/api-keys';
 import * as authApi from '@/api/auth';
 import { getErrorMessage } from '@/api/client';
 import { cn } from '@/lib/utils';
-import { IS_SANDBOX } from '@/lib/sandbox';
+import { IS_SANDBOX, TEST_MODE_AVAILABLE } from '@/lib/sandbox';
+import * as kybApi from '@/api/kyb';
 import type { APIKey, APIKeyScope, CreateAPIKeyResponse } from '@/types/api-key';
 import { Plus, Trash2, AlertCircle, Fingerprint, Smartphone, Pencil } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
@@ -47,6 +48,8 @@ export function APIKeysPage() {
   const [mfaEnabled, setMfaEnabled] = useState(false);
   const [totpEnabled, setTotpEnabled] = useState(false);
   const [passkeyEnabled, setPasskeyEnabled] = useState(false);
+  // Live keys wait for business verification; test mode has its own keys.
+  const [verified, setVerified] = useState(true);
   // Per-key security, when the API offers it.
   const [scopes, setScopes] = useState<APIKeyScope[]>([]);
   const [securityOn, setSecurityOn] = useState(false);
@@ -76,6 +79,9 @@ export function APIKeysPage() {
         IS_SANDBOX ? Promise.resolve({ totp_enabled: false, passkey_enabled: false }) : authApi.getMFAStatus(),
         apiKeysApi.listScopes(),
       ]);
+      // A failed read leaves the button: the API still refuses a key before verification.
+      const kyb = IS_SANDBOX ? null : await kybApi.getKYBStatus().catch(() => null);
+      setVerified(!kyb || kyb.can_transact);
       setKeys(keysData);
       setScopes(scopeData.scopes);
       setSecurityOn(scopeData.security);
@@ -216,7 +222,7 @@ export function APIKeysPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <PageHeader title="API Keys" description="Manage API access" />
-        {mfaEnabled && createStep === 'closed' && !issued && (
+        {mfaEnabled && verified && createStep === 'closed' && !issued && (
           <Button onClick={openCreate} size="sm">
             <Plus className="mr-1 h-4 w-4" />
             New Key
@@ -226,7 +232,21 @@ export function APIKeysPage() {
 
       {error && <ErrorNote message={error} />}
 
-      {!mfaEnabled && (
+      {!verified && (
+        <div className="rounded-lg border border-warning/25 bg-warning-subtle p-4">
+          <p className="text-sm font-medium text-warning-subtle-foreground">Live API keys turn on once your business is verified</p>
+          <p className="mt-1 text-sm text-warning-subtle-foreground">
+            {TEST_MODE_AVAILABLE
+              ? 'Meanwhile, switch on Test mode at the top of the page to create test keys and build your integration with test data.'
+              : 'Complete your business verification to create live keys.'}
+          </p>
+          <Link to="/kyb" className={buttonVariants({ variant: 'outline', size: 'sm', className: 'mt-3' })}>
+            Verify your business
+          </Link>
+        </div>
+      )}
+
+      {verified && !mfaEnabled && (
         <div className="rounded-lg border border-warning/25 bg-warning-subtle p-4">
           <p className="text-sm font-medium text-warning-subtle-foreground">MFA required</p>
           <p className="mt-1 text-sm text-warning-subtle-foreground">Enable two-factor authentication or a passkey to create API keys.</p>
