@@ -224,7 +224,8 @@ export function WalletPage() {
         key: `swap-${sw.id}`, at: sw.confirmed_at ?? sw.created_at, type: `Swap ${sw.from_asset} → ${sw.to_asset}`,
         detail: `${sw.from_asset === 'BTC' ? formatSats(Math.round((toNumber(sw.send_amount) ?? 0) * 100_000_000)) : formatStablecoin(sw.send_amount, sw.from_asset)} sent`,
         status: sw.status as string | null, incoming: true,
-        amount: sw.to_asset === 'BTC' ? formatSats(Math.round((toNumber(sw.receive_amount) ?? 0) * 100_000_000)) : formatStablecoin(sw.receive_amount, sw.to_asset),
+        // A failed swap received nothing: the amount sent went back to the balance.
+        amount: sw.status === 'failed' ? '—' : sw.to_asset === 'BTC' ? formatSats(Math.round((toNumber(sw.receive_amount) ?? 0) * 100_000_000)) : formatStablecoin(sw.receive_amount, sw.to_asset),
         open: undefined as (() => void) | undefined,
       })),
       ...(stable.collections.data ?? []).map((c) => ({

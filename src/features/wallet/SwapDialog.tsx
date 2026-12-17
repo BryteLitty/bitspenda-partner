@@ -176,7 +176,7 @@ export function SwapDialog({ availableSats, stablecoins, onClose, onSwapped }: {
           <DialogDescription>
             {result
               ? result.status === 'completed' ? 'Your balances are updated.' : 'We\'re confirming the swap. Your balances update once it completes.'
-              : `Convert between your ${assets.join(', ').replace(/, ([^,]*)$/, ' and $1')} balances.`}
+              : `Convert between your ${assets.map((a) => ASSET_LABELS[a] ?? a).join(', ').replace(/, ([^,]*)$/, ' and $1')} balances.`}
           </DialogDescription>
         </DialogHeader>
 
