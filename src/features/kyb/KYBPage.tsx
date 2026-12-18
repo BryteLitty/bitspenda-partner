@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { formatDate } from '@/lib/format';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { Button } from '@/components/ui/button';
@@ -8,6 +9,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { DatePicker } from '@/components/ui/date-picker';
 import * as kybApi from '@/api/kyb';
+import { getVerification, type VerificationOverview } from '@/api/verification';
+import { OnlineVerificationCard } from './OnlineVerificationCard';
 import { getErrorMessage } from '@/api/client';
 import type {
   KYBStatusResponse,
@@ -55,6 +58,8 @@ export function KYBPage() {
   const [success, setSuccess] = useState('');
   const [kybData, setKybData] = useState<KYBStatusResponse | null>(null);
   const [documents, setDocuments] = useState<KYBDocument[]>([]);
+  const [verification, setVerification] = useState<VerificationOverview | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
 
   // Business info state
   const [editingBusinessInfo, setEditingBusinessInfo] = useState(false);
@@ -79,12 +84,14 @@ export function KYBPage() {
     if (!opts.keepForm) setLoading(true);
     setError('');
     try {
-      const [statusData, docsData] = await Promise.all([
+      const [statusData, docsData, verificationData] = await Promise.all([
         kybApi.getKYBStatus(),
         kybApi.listDocuments().catch(() => []),
+        getVerification().catch(() => null),
       ]);
       setKybData(statusData);
       setDocuments(docsData || []);
+      setVerification(verificationData);
       // Populate business info fields
       if (!opts.keepForm) {
         setBusinessName(statusData.business_name || '');
@@ -104,6 +111,17 @@ export function KYBPage() {
   useEffect(() => {
     void loadKYBData();
   }, []);
+
+  // Didit sends people back here with ?verification=done when they finish a check.
+  useEffect(() => {
+    if (searchParams.get('verification') !== 'done') return;
+    setSuccess('Thanks, your check is done. It can take a minute to show here.');
+    const next = new URLSearchParams(searchParams);
+    ['verification', 'verificationSessionId', 'status'].forEach((k) => next.delete(k));
+    setSearchParams(next, { replace: true });
+    const t = window.setTimeout(() => void loadKYBData({ keepForm: true }), 4000);
+    return () => window.clearTimeout(t);
+  }, [searchParams, setSearchParams]);
 
   const handleSaveBusinessInfo = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -209,6 +227,8 @@ export function KYBPage() {
     );
   }
 
+  const online = verification?.enabled === true;
+  const showUploads = !online || verification?.manual_allowed === true;
   const statusStyle = STATUS_STYLES[currentStatus] || STATUS_STYLES.pending;
   const StatusIcon = statusStyle.icon;
 
@@ -243,9 +263,11 @@ export function KYBPage() {
               </h2>
               <p className="text-sm text-muted-foreground">
                 {currentStatus === 'pending' &&
-                  'Upload required documents and submit for review'}
+                  (showUploads
+                    ? 'Upload required documents and submit for review'
+                    : 'Add your business details, then complete the two online checks below.')}
                 {currentStatus === 'submitted' &&
-                  'Your documents are being reviewed. This usually takes 1-2 business days.'}
+                  'Your verification is being reviewed. This usually takes 1-2 business days.'}
                 {currentStatus === 'approved' &&
                   'Your business has been verified. You can now process transactions.'}
                 {currentStatus === 'rejected' && (
@@ -272,7 +294,11 @@ export function KYBPage() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
+      {online && verification && (
+        <OnlineVerificationCard overview={verification} editable={isEditable} onError={setError} />
+      )}
+
+      <div className={showUploads ? 'grid gap-6 lg:grid-cols-2' : 'grid gap-6'}>
         {/* Business Information */}
         <Card>
           <CardContent className="pt-6">
@@ -431,7 +457,8 @@ export function KYBPage() {
           </CardContent>
         </Card>
 
-        {/* Documents */}
+        {/* Documents: the upload flow, used when online checks are off or an admin allows it */}
+        {showUploads && (
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-2 mb-4">
@@ -547,10 +574,11 @@ export function KYBPage() {
             </p>
           </CardContent>
         </Card>
+        )}
       </div>
 
       {/* Submit Button */}
-      {isEditable && (
+      {isEditable && showUploads && (
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
