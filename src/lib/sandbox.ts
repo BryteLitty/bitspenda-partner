@@ -1,5 +1,20 @@
-// Build settings; absent when this module runs outside Vite (the unit tests run under Node).
-const env: Partial<ImportMetaEnv> = (import.meta as { env?: ImportMetaEnv }).env ?? {};
+// Build settings. Each one is read by its full name: Vite swaps `import.meta.env.VITE_X` for
+// that one value, but a bare `import.meta.env` becomes the whole object, every VITE_* variable
+// (Vercel's commit author, repo and deployment ids included) shipped in the public bundle.
+// Outside Vite (the unit tests run under Node) there is no `import.meta.env`, so reading it throws.
+function buildSetting(read: () => string | undefined): string | undefined {
+  try {
+    return read();
+  } catch {
+    return undefined;
+  }
+}
+
+const env = {
+  VITE_SANDBOX: buildSetting(() => import.meta.env.VITE_SANDBOX),
+  VITE_SANDBOX_API_URL: buildSetting(() => import.meta.env.VITE_SANDBOX_API_URL),
+  VITE_LIVE_DASHBOARD_URL: buildSetting(() => import.meta.env.VITE_LIVE_DASHBOARD_URL),
+};
 
 /** True in the separate sandbox build (being retired for the in-app switch below). */
 export const IS_SANDBOX_BUILD = env.VITE_SANDBOX === 'true';
