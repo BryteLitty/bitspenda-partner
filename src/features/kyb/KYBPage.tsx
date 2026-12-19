@@ -12,6 +12,7 @@ import * as kybApi from '@/api/kyb';
 import { getVerification, type VerificationOverview } from '@/api/verification';
 import { OnlineVerificationCard } from './OnlineVerificationCard';
 import { VerificationLevelCard } from './VerificationLevelCard';
+import { reverifyStatusCard } from './reverifyMessage';
 import { getErrorMessage } from '@/api/client';
 import type {
   KYBStatusResponse,
@@ -232,10 +233,18 @@ export function KYBPage() {
   const showUploads = !online || verification?.manual_allowed === true;
   const statusStyle = STATUS_STYLES[currentStatus] || STATUS_STYLES.pending;
   const StatusIcon = statusStyle.icon;
+  const reverify = kybData ? reverifyStatusCard(kybData) : null;
 
   return (
     <div className="space-y-6">
-      <PageHeader title="KYB Verification" description="Complete your business verification to enable transactions" />
+      <PageHeader
+        title="KYB Verification"
+        description={
+          kybData?.can_transact
+            ? 'Your verification level and limits, and the checks behind them'
+            : 'Complete your business verification to enable transactions'
+        }
+      />
 
       {error && (
         <div className="flex items-center gap-2 rounded-lg border border-negative/25 bg-negative-subtle p-3 text-sm text-negative-subtle-foreground">
@@ -260,14 +269,15 @@ export function KYBPage() {
             </div>
             <div className="flex-1">
               <h2 className={`font-semibold ${statusStyle.text}`}>
-                {KYB_STATUS_LABELS[currentStatus]}
+                {reverify?.title ?? KYB_STATUS_LABELS[currentStatus]}
               </h2>
               <p className="text-sm text-muted-foreground">
-                {currentStatus === 'pending' &&
+                {reverify?.text}
+                {!reverify && currentStatus === 'pending' &&
                   (showUploads
                     ? 'Upload required documents and submit for review'
                     : 'Add your business details, then complete the two online checks below.')}
-                {currentStatus === 'submitted' &&
+                {!reverify && currentStatus === 'submitted' &&
                   'Your verification is being reviewed. This usually takes 1-2 business days.'}
                 {currentStatus === 'approved' &&
                   'Your business has been verified. You can now process transactions.'}
@@ -287,7 +297,7 @@ export function KYBPage() {
               )}
               {kybData?.approved_at && (
                 <p className="text-xs text-muted-foreground mt-1">
-                  Approved on {formatDate(kybData.approved_at)}
+                  {reverify ? 'Previously approved on' : 'Approved on'} {formatDate(kybData.approved_at)}
                 </p>
               )}
             </div>
