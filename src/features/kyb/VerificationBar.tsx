@@ -5,7 +5,8 @@ import * as kybApi from '@/api/kyb';
 import { getErrorMessage } from '@/api/client';
 import { TEST_MODE_AVAILABLE, TEST_REASON_KEY } from '@/lib/sandbox';
 import { cn } from '@/lib/utils';
-import type { KYBStatus } from '@/types/kyb';
+import type { KYBStatus, KYBStatusResponse } from '@/types/kyb';
+import { reverifyMessage } from './reverifyMessage';
 import { enterTestMode } from '@/features/sandbox/testMode';
 
 const MESSAGES: Record<Exclude<KYBStatus, 'approved'>, { text: string; action: string; tone: string }> = {
@@ -30,14 +31,14 @@ const MESSAGES: Record<Exclude<KYBStatus, 'approved'>, { text: string; action: s
  *  points to verification and to test mode, where everything works with test data. */
 export function VerificationBar() {
   const { pathname } = useLocation();
-  const [status, setStatus] = useState<KYBStatus | null>(null);
+  const [kyb, setKyb] = useState<KYBStatusResponse | null>(null);
   const [opening, setOpening] = useState(false);
 
   // Read again on each page, so submitting documents or an approval shows without a reload.
   useEffect(() => {
     let current = true;
     kybApi.getKYBStatus().then(
-      (s) => current && setStatus(s.status),
+      (s) => current && setKyb(s),
       () => {}, // keep what's shown: a failed read says nothing about verification
     );
     return () => {
@@ -45,8 +46,9 @@ export function VerificationBar() {
     };
   }, [pathname]);
 
-  if (!status || status === 'approved') return null;
-  const message = MESSAGES[status];
+  const status: KYBStatus | undefined = kyb?.status;
+  if (!kyb || !status || status === 'approved') return null;
+  const message = reverifyMessage(kyb) ?? MESSAGES[status];
   if (!message) return null;
 
   const openTestMode = async () => {
