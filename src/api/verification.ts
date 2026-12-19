@@ -6,6 +6,8 @@ export interface VerificationOverview {
   manual_allowed: boolean;
   kyb_check_status: string | null;
   kyc_check_status: string | null;
+  /** The signed-in admin's own identity is approved: the business check opens after it. */
+  identity_approved?: boolean;
 }
 
 export interface VerificationStart {

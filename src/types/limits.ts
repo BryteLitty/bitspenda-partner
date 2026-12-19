@@ -21,4 +21,6 @@ export interface TenantLimits {
   };
   updated_at?: string;
   as_of: string;
+  /** The account's verification level, when its limits follow it. */
+  verification_level?: number;
 }

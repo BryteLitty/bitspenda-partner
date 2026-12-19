@@ -11,6 +11,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import * as kybApi from '@/api/kyb';
 import { getVerification, type VerificationOverview } from '@/api/verification';
 import { OnlineVerificationCard } from './OnlineVerificationCard';
+import { VerificationLevelCard } from './VerificationLevelCard';
 import { getErrorMessage } from '@/api/client';
 import type {
   KYBStatusResponse,
@@ -293,6 +294,8 @@ export function KYBPage() {
           </div>
         </CardContent>
       </Card>
+
+      {kybData?.verification_level !== undefined && <VerificationLevelCard level={kybData.verification_level} />}
 
       {online && verification && (
         <OnlineVerificationCard overview={verification} editable={isEditable} onError={setError} />
