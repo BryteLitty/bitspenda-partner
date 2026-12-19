@@ -35,6 +35,9 @@ export interface KYBStatusResponse {
   website?: string;
   /** Set while BitSpenda has asked an approved business to verify again. */
   reverification?: KYBReverification | null;
+  /** 0 unverified (test mode), 1 identity verified, 2 business verified. */
+  verification_level?: number;
+  identity_verified?: boolean;
 }
 
 export interface KYBReverification {

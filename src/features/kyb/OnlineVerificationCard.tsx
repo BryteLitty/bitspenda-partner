@@ -39,22 +39,29 @@ export function OnlineVerificationCard({ overview, editable, onError }: Props) {
     }
   };
 
+  // Identity comes first: the business check opens once your identity is approved.
+  // An engine that doesn't report identity_approved yet leaves the business check open.
+  const businessLocked = overview.identity_approved === false;
   const steps = [
-    {
-      key: 'kyb' as const,
-      icon: Building2,
-      title: 'Business check',
-      text: 'We confirm your company with the official business registry, using the registration number below.',
-      status: overview.kyb_check_status,
-      action: 'Verify business',
-    },
     {
       key: 'kyc' as const,
       icon: UserRound,
       title: 'Your identity',
-      text: 'Scan your ID and take a quick selfie. It takes about two minutes on your phone or computer.',
+      text: 'Scan your ID and take a quick selfie. It takes about two minutes. Once approved, live payments turn on with starter limits.',
       status: overview.kyc_check_status,
       action: 'Verify identity',
+      locked: false,
+    },
+    {
+      key: 'kyb' as const,
+      icon: Building2,
+      title: 'Business check',
+      text: businessLocked
+        ? 'Opens once your identity is approved. We then confirm your company with the official business registry.'
+        : 'We confirm your company with the official business registry, using the registration number below. Once approved, your limits go up.',
+      status: overview.kyb_check_status,
+      action: 'Verify business',
+      locked: businessLocked,
     },
   ];
 
@@ -66,8 +73,8 @@ export function OnlineVerificationCard({ overview, editable, onError }: Props) {
           <h2 className="font-semibold">Verify online</h2>
         </div>
         <p className="mb-4 text-sm text-muted-foreground">
-          Two quick checks with our verification partner, Didit. When both are done, BitSpenda reviews them
-          and turns on live payments.
+          Two quick checks with our verification partner, Didit, in this order. BitSpenda reviews each one:
+          your identity turns on live payments, and your business raises your limits.
         </p>
         <ol className="divide-y rounded-lg border">
           {steps.map((s, i) => {
@@ -91,7 +98,8 @@ export function OnlineVerificationCard({ overview, editable, onError }: Props) {
                 {editable && !st.done && (
                   <Button
                     onClick={() => void open(s.key)}
-                    disabled={opening !== null}
+                    disabled={opening !== null || s.locked}
+                    variant={s.locked ? 'outline' : 'default'}
                     className="shrink-0 sm:w-40"
                   >
                     {opening === s.key ? (
