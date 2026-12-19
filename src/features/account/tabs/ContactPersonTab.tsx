@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { formatDate } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -8,6 +9,7 @@ import { DatePicker } from '@/components/ui/date-picker';
 import { CountrySelect } from '@/components/ui/country-select';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import * as kycApi from '@/api/kyc';
+import { getVerification } from '@/api/verification';
 import { getErrorMessage } from '@/api/client';
 import type {
   KYCStatusResponse,
@@ -68,16 +70,20 @@ export function ContactPersonTab() {
 
   // Submit state
   const [submitting, setSubmitting] = useState(false);
+  // Online verification is on and uploads aren't allowed for this business.
+  const [onlineOnly, setOnlineOnly] = useState(false);
 
   // keepForm: refresh status and documents only, so unsaved form edits survive an upload.
   const loadKYCData = async (opts: { keepForm?: boolean } = {}) => {
     if (!opts.keepForm) setLoading(true);
     setError('');
     try {
-      const [statusData, docsData] = await Promise.all([
+      const [statusData, docsData, verification] = await Promise.all([
         kycApi.getKYCStatus(),
         kycApi.listDocuments().catch(() => []),
+        getVerification().catch(() => null),
       ]);
+      setOnlineOnly(verification?.enabled === true && !verification.manual_allowed);
       setKycData(statusData);
       setDocuments(docsData || []);
       if (!opts.keepForm) {
@@ -331,6 +337,20 @@ export function ContactPersonTab() {
           {/* Document Upload */}
           <h2 className="font-semibold text-sm">Government ID Document</h2>
 
+          {onlineOnly ? (
+            <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-muted-foreground">
+                Verify your identity online with an ID scan and a quick selfie, on the Verification page.
+              </p>
+              <Link
+                to="/kyb"
+                className="inline-flex shrink-0 items-center justify-center rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-muted"
+              >
+                Go to Verification
+              </Link>
+            </div>
+          ) : (
+          <>
           {uploadedDoc ? (
             <div className="flex items-center justify-between p-3 rounded-lg border bg-muted/30">
               <div className="flex items-center gap-3 min-w-0">
@@ -402,11 +422,13 @@ export function ContactPersonTab() {
           ) : (
             <p className="text-sm text-muted-foreground">No document uploaded</p>
           )}
+          </>
+          )}
         </CardContent>
       </Card>
 
       {/* Submit Button */}
-      {isEditable && (
+      {isEditable && !onlineOnly && (
         <div className="flex items-center justify-between pt-2">
           <p className="text-sm text-muted-foreground">
             {canSubmit()
