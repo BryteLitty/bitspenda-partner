@@ -159,6 +159,8 @@ export async function listPasskeys(): Promise<{ passkeys: PasskeyItem[] }> {
  */
 export interface Confirmation {
   password?: string;
+  /** With the password, when the account has an authenticator app and no passkey. */
+  totp_code?: string;
   passkey_assertion?: object;
 }
 

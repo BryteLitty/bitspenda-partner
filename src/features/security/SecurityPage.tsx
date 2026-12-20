@@ -36,6 +36,9 @@ export function SecurityPage() {
   // Adding a passkey or turning on two-factor needs proof it is the admin: their password, or,
   // once the account has a passkey, that passkey (the browser asks for it).
   const [confirmPassword, setConfirmPassword] = useState('');
+  // With the password, a code from the authenticator app when the account has one: a stolen
+  // password alone must not be enough to add a passkey.
+  const [confirmCode, setConfirmCode] = useState('');
 
   const [passkeyName, setPasskeyName] = useState('');
   const [passkeyLoading, setPasskeyLoading] = useState(false);
@@ -44,8 +47,11 @@ export function SecurityPage() {
   const supportsPasskey = supportsWebAuthn();
   const confirmsWithPasskey = passkeys.length > 0;
   const needsPassword = !confirmsWithPasskey;
+  const needsCode = needsPassword && !!mfaStatus?.totp_enabled;
   const confirmation = (): Promise<authApi.Confirmation> =>
-    confirmsWithPasskey ? authApi.confirmWithPasskey() : Promise.resolve({ password: confirmPassword });
+    confirmsWithPasskey
+      ? authApi.confirmWithPasskey()
+      : Promise.resolve(needsCode ? { password: confirmPassword, totp_code: confirmCode } : { password: confirmPassword });
   const cancelled = (err: unknown) => err instanceof Error && err.name === 'NotAllowedError';
 
   const loadSecurityData = async () => {
@@ -156,6 +162,7 @@ export function SecurityPage() {
       setShowAddPasskey(false);
       setPasskeyName('');
       setConfirmPassword('');
+      setConfirmCode('');
       toast.success('Passkey added');
       loadSecurityData();
     } catch (err) {
@@ -354,11 +361,25 @@ export function SecurityPage() {
                     />
                   </div>
                   <ConfirmIdentity needsPassword={needsPassword} id="passkey-confirm-password" value={confirmPassword} onChange={setConfirmPassword} />
+                  {needsCode && (
+                    <div className="space-y-2">
+                      <Label htmlFor="passkey-confirm-code">Code from your authenticator app</Label>
+                      <Input
+                        id="passkey-confirm-code"
+                        value={confirmCode}
+                        onChange={(e) => setConfirmCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        placeholder="123456"
+                        className="max-w-[10rem] font-mono tracking-widest"
+                      />
+                    </div>
+                  )}
                   <div className="flex gap-2">
-                    <Button variant="outline" size="sm" onClick={() => { setShowAddPasskey(false); setPasskeyName(''); setConfirmPassword(''); }}>
+                    <Button variant="outline" size="sm" onClick={() => { setShowAddPasskey(false); setPasskeyName(''); setConfirmPassword(''); setConfirmCode(''); }}>
                       Cancel
                     </Button>
-                    <Button size="sm" onClick={handleAddPasskey} disabled={passkeyLoading || !passkeyName.trim() || (needsPassword && !confirmPassword)}>
+                    <Button size="sm" onClick={handleAddPasskey} disabled={passkeyLoading || !passkeyName.trim() || (needsPassword && !confirmPassword) || (needsCode && confirmCode.length !== 6)}>
                       {passkeyLoading ? <LoadingSpinner size="sm" /> : 'Register'}
                     </Button>
                   </div>
