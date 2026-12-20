@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Turnstile } from '@/components/shared/Turnstile';
+import { turnstileEnabled } from '@/lib/turnstile';
 import { AuthShell } from '@/components/brand/AuthShell';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -16,16 +18,20 @@ export function ForgotPasswordPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
 
+  const [botToken, setBotToken] = useState('');
+  const [botReset, setBotReset] = useState(0);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
 
     try {
-      await authApi.forgotPassword({ email });
+      await authApi.forgotPassword({ email }, botToken);
       setSuccess(true);
     } catch (err) {
       setError(getErrorMessage(err));
+      setBotReset((n) => n + 1); // each check works once
     } finally {
       setLoading(false);
     }
@@ -74,7 +80,8 @@ export function ForgotPasswordPage() {
                     autoFocus
                   />
                 </div>
-                <Button type="submit" className="w-full" disabled={loading || !email}>
+                <Turnstile onToken={setBotToken} resetKey={botReset} action="business_reset" />
+                <Button type="submit" className="w-full" disabled={loading || !email || (turnstileEnabled && !botToken)}>
                   {loading ? <LoadingSpinner size="sm" /> : 'Send Reset Link'}
                 </Button>
               </form>
