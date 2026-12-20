@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Turnstile } from '@/components/shared/Turnstile';
+import { turnstileEnabled } from '@/lib/turnstile';
 import { useNavigate, Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -30,13 +32,16 @@ export function LoginPage() {
 
   const supportsPasskey = supportsWebAuthn();
 
+  const [botToken, setBotToken] = useState('');
+  const [botReset, setBotReset] = useState(0);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
 
     try {
-      const result = await authApi.login({ email, password });
+      const result = await authApi.login({ email, password }, botToken);
 
       if (result.requires_mfa && result.mfa_token) {
         setMfaToken(result.mfa_token);
@@ -53,6 +58,7 @@ export function LoginPage() {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
+      setBotReset((n) => n + 1); // each check works once
     }
   };
 
@@ -201,7 +207,8 @@ export function LoginPage() {
                       </button>
                     </div>
                   </div>
-                  <Button type="submit" className="w-full h-11" disabled={loading || !email || !password}>
+                  <Turnstile onToken={setBotToken} resetKey={botReset} action="business_login" />
+                  <Button type="submit" className="w-full h-11" disabled={loading || !email || !password || (turnstileEnabled && !botToken)}>
                     {loading ? <LoadingSpinner size="sm" /> : 'Sign In'}
                   </Button>
                 </form>
