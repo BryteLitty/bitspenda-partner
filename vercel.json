@@ -1,4 +1,7 @@
 {
+  "git": {
+    "deploymentEnabled": { "*": false, "staging": true, "production": true }
+  },
   "rewrites": [
     { "source": "/(.*)", "destination": "/" }
   ],
