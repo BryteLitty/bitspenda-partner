@@ -21,6 +21,7 @@
 //                                   {"limitExceeded":true} answers payouts, withdrawals and Lightning payments with 422 LIMIT_EXCEEDED
 //                                   {"limits":{"limits":{...},"used":{...}}} replaces GET /tenant/limits (null = no limit)
 //                                   {"seedDepositPayouts":true} lists an expired and a completed deposit-funded payout
+//                                   {"onramp":true} enables GET /tenant/onramp/orders (403 otherwise) and /status
 //   POST /__mock/payouts/:id     -> merge JSON into that payout without resetting anything else, e.g.
 //                                   {"status":"processing"} or {"status":"expired","deposit_credit":{...}}
 //
@@ -35,6 +36,12 @@ const DELAY = Number(process.env.MOCK_DELAY_MS || 80);
 function initialState() {
   return { scenario: process.env.MOCK_SCENARIO || 'normal', country: 'GH', checkoutOverrides: {} };
 }
+
+// Fictional on-ramp orders of the signed-in tenant, newest first.
+const ONRAMP_ORDERS = [
+  { id: '6f1c0f3e-0000-4000-8000-000000000001', external_ref: 'ONR-MOCK-0001', direction: 'ghs_to_sats', lightning_type: 'address', lightning_destination: 'customer@mock.invalid', phone_number: '233200000001', network: 'MTN', amount_ghs: 120, amount_usd: 9.6, amount_sats: 9600, fee_ghs: 4.8, rate_btc_usd: 100000, rate_ghs_usd: 0.08, collection_provider: 'moolre', status: 'completed', collection_status: 'completed', lightning_status: 'success', quote_expires_at: '2026-12-10T10:10:00Z', created_at: '2026-12-10T10:00:00Z', completed_at: '2026-12-10T10:02:00Z' },
+  { id: '6f1c0f3e-0000-4000-8000-000000000002', external_ref: 'ONR-MOCK-0002', direction: 'ghs_to_sats', lightning_type: 'address', lightning_destination: 'other@mock.invalid', phone_number: '254700000002', network: 'M-Pesa', country: 'KE', currency: 'KES', amount_fiat: 520, fee_fiat: 20, amount_ghs: 50, amount_usd: 4, amount_sats: 4000, fee_ghs: 2, rate_btc_usd: 100000, rate_ghs_usd: 0.08, collection_provider: 'moolre', status: 'collection_failed', collection_status: 'failed', lightning_status: 'pending', quote_expires_at: '2026-12-09T09:10:00Z', created_at: '2026-12-09T09:00:00Z' },
+];
 
 let state = initialState();
 let fixtures = buildFixtures(state);
@@ -231,6 +238,22 @@ function route(method, path, url, body, authorization, stepUpToken) {
       const c = f.readCollection(decodeURIComponent(collection[1]));
       return c ? [200, c] : [404, { error: { code: 'NOT_FOUND', message: 'collection not found' } }];
     }
+  }
+
+  // On-ramp orders: off (403) unless the test turns them on, as on the real API.
+  if (method === 'GET' && path === '/tenant/onramp/status') return [200, { enabled: !!state.onramp }];
+  const onrampOrder = path.match(/^\/tenant\/onramp\/orders(?:\/([^/]+))?$/);
+  if (onrampOrder && method === 'GET') {
+    if (!state.onramp) return [403, { error: { code: 'FORBIDDEN', message: 'on-ramp is not enabled' } }];
+    if (onrampOrder[1]) {
+      const o = ONRAMP_ORDERS.find((x) => x.id === decodeURIComponent(onrampOrder[1]));
+      return o ? [200, o] : [404, { error: { code: 'NOT_FOUND', message: 'order not found' } }];
+    }
+    const status = url.searchParams.get('status');
+    const limit = Number(url.searchParams.get('limit') || 20);
+    const offset = Number(url.searchParams.get('offset') || 0);
+    const matched = ONRAMP_ORDERS.filter((o) => !status || o.status === status);
+    return [200, { orders: matched.slice(offset, offset + limit), total: matched.length, limit, offset }];
   }
 
   const read = path.match(/^\/tenant\/notifications\/([^/]+)\/read$/);

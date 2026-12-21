@@ -31,6 +31,19 @@ test('deposit-funded payout statuses read clearly', () => {
   assert.equal(statusLabel('expired'), 'Expired');
 });
 
+test('on-ramp order statuses read clearly', () => {
+  assert.equal(statusTone('collection_processing'), 'info');
+  assert.equal(statusLabel('collection_processing'), 'Collecting payment');
+  assert.equal(statusTone('lightning_sending'), 'info');
+  assert.equal(statusLabel('lightning_sending'), 'Sending sats');
+  assert.equal(statusTone('collection_failed'), 'negative');
+  assert.equal(statusTone('lightning_failed'), 'negative');
+  assert.equal(statusLabel('lightning_failed'), 'Sats not sent');
+  assert.equal(statusTone('quote_expired'), 'neutral');
+  assert.equal(statusLabel('quote_expired'), 'Quote expired');
+  assert.equal(statusTone('completed'), 'positive');
+});
+
 test('webhook delivery states', () => {
   assert.equal(statusTone('delivered'), 'positive');
   assert.equal(statusTone('retrying'), 'warning');
