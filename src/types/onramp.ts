@@ -1,4 +1,4 @@
-// On-ramp: the tenant's customers buy sats over Lightning, paying by mobile money (GHS).
+// On-ramp: the tenant's customers buy sats over Lightning, paying by mobile money (GHS, KES, UGX).
 
 export type OnrampOrderStatus =
   | 'quote'
@@ -23,6 +23,11 @@ export interface OnrampOrder {
   phone_number: string;
   network?: string;
   amount_ghs: number;
+  /** The mobile money country, currency and amounts (GH, KE, UG); absent on older orders. */
+  country?: string;
+  currency?: string;
+  amount_fiat?: number;
+  fee_fiat?: number;
   amount_usd: number;
   amount_sats: number;
   fee_ghs: number;

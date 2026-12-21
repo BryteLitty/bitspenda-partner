@@ -41,7 +41,7 @@ function OrderDialog({ order, onClose }: { order: OnrampOrder; onClose: () => vo
         <DialogBody>
           <div className="mb-5 flex flex-col items-center gap-2 rounded-lg bg-muted/60 px-4 py-5 text-center">
             <p className="num font-heading text-3xl font-semibold tracking-tight">{formatSats(order.amount_sats)}</p>
-            <p className="num text-sm text-muted-foreground">{formatCurrency(order.amount_ghs, 'GHS')}</p>
+            <p className="num text-sm text-muted-foreground">{formatCurrency(order.amount_fiat ?? order.amount_ghs, order.currency ?? 'GHS')}</p>
             <StatusBadge status={order.status} />
           </div>
           {order.status === 'credited' && (
@@ -54,7 +54,7 @@ function OrderDialog({ order, onClose }: { order: OnrampOrder; onClose: () => vo
             <DetailRow label="Reference" value={order.external_ref} copyable={order.external_ref} />
             <DetailRow label="Order ID" value={order.id} copyable={order.id} />
             <DetailRow label="Amount (USD)" value={formatUsd(order.amount_usd)} />
-            <DetailRow label="Fee" value={formatCurrency(order.fee_ghs, 'GHS')} />
+            <DetailRow label="Fee" value={formatCurrency(order.fee_fiat ?? order.fee_ghs, order.currency ?? 'GHS')} />
             <DetailRow label="Mobile money" value={[order.network, order.phone_number].filter(Boolean).join(' · ')} />
             <DetailRow label="Lightning destination" value={<span className="break-all">{order.lightning_destination}</span>} copyable={order.lightning_destination} />
             <DetailRow label="Payment" value={statusLabel(order.collection_status)} />
@@ -150,7 +150,7 @@ export function OnrampOrdersPage() {
                         <RowAction onClick={() => setSelected(row)} className="font-medium">{row.external_ref}</RowAction>
                       </Td>
                       <Td><StatusBadge status={row.status} /></Td>
-                      <Td numeric className="font-medium">{formatCurrency(row.amount_ghs, 'GHS')}</Td>
+                      <Td numeric className="font-medium">{formatCurrency(row.amount_fiat ?? row.amount_ghs, row.currency ?? 'GHS')}</Td>
                       <Td numeric>{formatSats(row.amount_sats)}</Td>
                       <Td numeric className="hidden text-muted-foreground md:table-cell">{formatDateTime(row.created_at)}</Td>
                     </Tr>

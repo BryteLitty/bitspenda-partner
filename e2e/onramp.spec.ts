@@ -28,6 +28,8 @@ test('an enabled tenant sees its orders and their details', async ({ page, reque
   await expect(table.getByText('ONR-MOCK-0002')).toBeVisible();
   await expect(table.getByText('Completed')).toBeVisible();
   await expect(table.getByText('Payment failed')).toBeVisible();
+  // A Kenyan order shows its own currency, not GHS.
+  await expect(table.getByText(/KES\s*520/)).toBeVisible();
 
   await page.getByLabel('Filter by status').selectOption('completed');
   await expect(table.getByText('ONR-MOCK-0002')).toHaveCount(0);
