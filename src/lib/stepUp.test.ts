@@ -9,6 +9,7 @@ test('money and security routes need a step-up, with the method that changes som
     ['post', '/tenant/wallet/payments/invoice'],
     ['post', '/tenant/wallet/payments/ln-address'],
     ['post', '/tenant/wallet/stablecoin-withdrawals'],
+    ['post', '/tenant/wallet/swaps'],
     ['put', '/tenant/checkout/settings'],
     ['put', '/tenant/checkout/lightning-address'],
     ['delete', '/tenant/checkout/lightning-address'],
@@ -17,6 +18,14 @@ test('money and security routes need a step-up, with the method that changes som
     ['put', '/tenant/settings/webhook'],
     ['post', '/tenant/mfa/totp/disable'],
     ['delete', '/tenant/api-keys/key_1'],
+    ['post', '/tenant/webhooks/endpoints'],
+    ['post', '/tenant/wallet/freeze'],
+    ['patch', '/tenant/webhooks/endpoints/ep_1'],
+    ['post', '/tenant/webhooks/endpoints/ep_1/secret'],
+    ['delete', '/tenant/webhooks/endpoints/ep_1'],
+    ['post', '/tenant/team/invites'],
+    ['patch', '/tenant/team/members/m_1'],
+    ['delete', '/tenant/team/members/m_1'],
   ];
   for (const [method, url] of protectedCalls) assert.ok(stepUpActionFor(method, url), `${method} ${url}`);
   assert.ok(stepUpActionFor('POST', 'http://127.0.0.1:8080/tenant/wallet/payments/invoice?x=1'));
@@ -27,10 +36,14 @@ test('reads, quotes, collections and the step-up call itself do not', () => {
     ['get', '/tenant/checkout/settings'],
     ['get', '/tenant/wallet/stablecoin-withdrawals'],
     ['post', '/tenant/payouts/quotes'],
+    ['post', '/tenant/wallet/swaps/quote'],
+    ['get', '/tenant/wallet/swaps'],
     ['post', '/tenant/wallet/collections'],
     ['post', '/tenant/wallet/deposit-addresses'],
     ['post', '/tenant/api-keys'],
     ['post', '/tenant/mfa/step-up'],
+    ['get', '/tenant/team'],
+    ['delete', '/tenant/team/invites/i_1'],
     ['get', '/tenant/mfa/step-up/passkey-challenge'],
     ['post', '/tenant/payouts/q_123/initialize/extra'],
   ];

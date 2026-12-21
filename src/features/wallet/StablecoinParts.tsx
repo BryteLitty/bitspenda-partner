@@ -16,27 +16,25 @@ import { DetailRow, HashRow } from '@/features/transactions/TransactionDialogs';
 import * as stablecoinApi from '@/api/stablecoin';
 import { isLimitExceeded } from '@/api/limits';
 import { getErrorMessage } from '@/api/client';
-import type { DepositAddress, StablecoinBalance, StablecoinCollection, StablecoinWithdrawal } from '@/types/stablecoin';
+import type { CollectionMarket, DepositAddress, StablecoinBalance, StablecoinCollection, StablecoinWithdrawal } from '@/types/stablecoin';
 import { formatCurrency, formatDateTime, isValidAmountInput } from '@/lib/format';
-import { activityLabel, compareDecimals, formatStablecoin, ghanaPhone, isPositiveDecimal, networkLabel, networkOptions, networksForAsset } from '@/lib/stablecoin';
+import { activityLabel, compareDecimals, formatStablecoin, isPositiveDecimal, mobilePhone, networkLabel, networkOptions, networksForAsset } from '@/lib/stablecoin';
 import { cn } from '@/lib/utils';
+import { SimulateActions } from '@/features/sandbox/SimulateActions';
+import * as sandboxApi from '@/api/sandbox';
 import type { Stablecoins } from './useStablecoins';
 
-// Collections exist for Ghana mobile money only. Uganda and Kenya are shown, greyed out, as
-// coming next; switch one on here once the engine can collect there.
+// The countries collections can be in. Which of them this account may use comes from the API
+// (GET /tenant/wallet/collection-markets); the others are shown greyed out.
 const COLLECTION_COUNTRIES = [
-  { value: 'GH', label: '🇬🇭 Ghana' },
-  { value: 'UG', label: '🇺🇬 Uganda', disabled: true, note: 'Coming soon' },
-  { value: 'KE', label: '🇰🇪 Kenya', disabled: true, note: 'Coming soon' },
+  { value: 'GH', label: '🇬🇭 Ghana', name: 'Ghana', phone: '024 123 4567' },
+  { value: 'UG', label: '🇺🇬 Uganda', name: 'Uganda', phone: '0772 123 456' },
+  { value: 'KE', label: '🇰🇪 Kenya', name: 'Kenya', phone: '0712 345 678' },
 ];
-const COLLECTION_COUNTRY = 'GH';
-const COLLECTION_CURRENCY = 'GHS';
-const MOMO_NETWORKS = [
-  { value: 'mtn', label: 'MTN' },
-  { value: 'telecel', label: 'Telecel' },
-  { value: 'airteltigo', label: 'AirtelTigo' },
-];
-const momoLabel = (network: string) => MOMO_NETWORKS.find((n) => n.value === network)?.label ?? network;
+// Kenya and Uganda are converted to USDT, so they credit a USDT balance only.
+const USDT_ONLY = new Set(['KE', 'UG']);
+const MOMO_LABELS: Record<string, string> = { mtn: 'MTN', telecel: 'Telecel', airteltigo: 'AirtelTigo', mpesa: 'M-Pesa', airtel: 'Airtel' };
+const momoLabel = (network: string) => MOMO_LABELS[network] ?? network;
 const COLLECTION_POLL_MS = 3000;
 
 function newReference(prefix = 'wd'): string {
@@ -390,6 +388,15 @@ function CollectionDetails({ collection, onChange }: { collection: StablecoinCol
         <p className="num font-heading text-2xl font-semibold">{formatCurrency(collection.amount, collection.currency)}</p>
         <StatusBadge status={collection.status} />
         {status === 'pending' && <p className="text-sm text-muted-foreground">Waiting for the customer to approve the prompt on their phone…</p>}
+        {status === 'pending' && (
+          <SimulateActions
+            className="mt-2"
+            actions={[
+              { label: 'Customer approves', done: 'Approved. It shows as paid on the next check, within a minute.', run: () => sandboxApi.simulateCollection(collection.reference, 'succeed') },
+              { label: 'Customer declines', done: 'Declined. It shows as failed on the next check, within a minute.', tone: 'negative', run: () => sandboxApi.simulateCollection(collection.reference, 'fail') },
+            ]}
+          />
+        )}
         {status === 'failed' && <p className="text-sm text-muted-foreground">{collection.message || 'The customer was not charged and nothing was credited.'}</p>}
       </div>
       <dl className="divide-y">
@@ -409,10 +416,12 @@ function CollectionDetails({ collection, onChange }: { collection: StablecoinCol
 }
 
 function CollectDialog({ balances, onClose, onCreated }: { balances: StablecoinBalance[]; onClose: () => void; onCreated: () => void }) {
-  const [asset, setAsset] = useState(balances[0].asset);
+  const [markets, setMarkets] = useState<CollectionMarket[] | null>(null);
+  const [picked, setCountry] = useState('');
+  const [pickedAsset, setAsset] = useState('');
   const [amount, setAmount] = useState('');
   const [phone, setPhone] = useState('');
-  const [network, setNetwork] = useState(MOMO_NETWORKS[0].value);
+  const [pickedNetwork, setNetwork] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<StablecoinCollection | null>(null);
@@ -420,13 +429,46 @@ function CollectDialog({ balances, onClose, onCreated }: { balances: StablecoinB
   // for a request that timed out but went through. Changed details get a new reference.
   const submission = useRef<{ key: string; reference: string } | null>(null);
 
+  // What is picked, kept valid: the first country this account can use, the country's first
+  // network, and an asset the country credits.
+  const hasUsdt = balances.some((b) => b.asset === 'USDT');
+  const usable = (markets ?? []).filter((m) => !USDT_ONLY.has(m.country) || hasUsdt);
+  const market = usable.find((m) => m.country === picked) ?? usable[0];
+  const country = market?.country ?? 'GH';
+  const network = market?.networks.includes(pickedNetwork) ? pickedNetwork : (market?.networks[0] ?? '');
+  const assets = USDT_ONLY.has(country) ? balances.filter((b) => b.asset === 'USDT') : balances;
+  const asset = assets.some((b) => b.asset === pickedAsset) ? pickedAsset : (assets[0]?.asset ?? '');
+  const countryInfo = COLLECTION_COUNTRIES.find((c) => c.value === country) ?? COLLECTION_COUNTRIES[0];
+
+  useEffect(() => {
+    let live = true;
+    stablecoinApi.getCollectionMarkets()
+      .then((list) => live && setMarkets(list))
+      .catch((err) => {
+        if (!live) return;
+        // Only an API without the route means Ghana only; any other failure offers nothing.
+        setMarkets([]);
+        setError(getErrorMessage(err));
+      });
+    return () => { live = false; };
+  }, []);
+
+  const pickCountry = (value: string) => {
+    setCountry(value);
+    setError('');
+  };
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!market) return;
     const sendAmount = amount.replace(/\.$/, '');
-    const sendPhone = ghanaPhone(phone);
+    const sendPhone = mobilePhone(country, phone);
     if (!isPositiveDecimal(sendAmount)) return setError('Enter an amount greater than zero.');
-    if (!sendPhone) return setError('Enter a Ghana mobile number, like 024 123 4567 or +233 24 123 4567.');
-    const key = [asset, sendAmount, sendPhone, network].join('|');
+    if ((market.min && compareDecimals(sendAmount, market.min) === -1) || (market.max && compareDecimals(sendAmount, market.max) === 1)) {
+      return setError(`Enter an amount from ${market.currency} ${market.min ?? '0'}${market.max ? ` to ${market.currency} ${market.max}` : ''}.`);
+    }
+    if (!sendPhone) return setError(`Enter a ${countryInfo.name} mobile number, like ${countryInfo.phone}.`);
+    const key = [country, asset, sendAmount, sendPhone, network].join('|');
     if (submission.current?.key !== key) submission.current = { key, reference: newReference('col') };
     setLoading(true);
     setError('');
@@ -434,8 +476,8 @@ function CollectDialog({ balances, onClose, onCreated }: { balances: StablecoinB
       setResult(
         await stablecoinApi.createCollection({
           asset,
-          country: COLLECTION_COUNTRY,
-          currency: COLLECTION_CURRENCY,
+          country,
+          currency: market.currency,
           amount: sendAmount,
           phone: sendPhone,
           network,
@@ -456,7 +498,9 @@ function CollectDialog({ balances, onClose, onCreated }: { balances: StablecoinB
         <DialogHeader>
           <DialogTitle>{result ? 'Collection requested' : 'Collect from a customer'}</DialogTitle>
           <DialogDescription>
-            {result ? 'The customer has a mobile money prompt on their phone.' : 'Your customer pays by mobile money in Ghana; you receive it in your stablecoin balance.'}
+            {result
+              ? 'The customer has a mobile money prompt on their phone.'
+              : `Your customer pays by mobile money in ${countryInfo.name}; you receive it in your ${USDT_ONLY.has(country) ? 'USDT' : 'stablecoin'} balance.`}
           </DialogDescription>
         </DialogHeader>
         {result ? (
@@ -468,22 +512,44 @@ function CollectDialog({ balances, onClose, onCreated }: { balances: StablecoinB
           <form onSubmit={submit} className="contents">
             <DialogBody className="space-y-4">
               {error && <FormError message={error} />}
-              <Choice label="Country" options={COLLECTION_COUNTRIES} value={COLLECTION_COUNTRY} onChange={() => {}} />
-              {balances.length > 1 && <Choice label="Receive in" options={balances.map((b) => ({ value: b.asset, label: b.asset }))} value={asset} onChange={setAsset} />}
-              <div className="space-y-2">
-                <Label htmlFor="collect-amount">Amount ({COLLECTION_CURRENCY})</Label>
-                <Input id="collect-amount" inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => isValidAmountInput(e.target.value) && setAmount(e.target.value)} autoComplete="off" required />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="collect-phone">Customer phone</Label>
-                <Input id="collect-phone" type="tel" inputMode="tel" placeholder="024 123 4567" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="off" required />
-              </div>
-              <Select id="collect-network" label="Mobile money network" options={MOMO_NETWORKS} value={network} onChange={setNetwork} />
+              {!markets && <p className="text-sm text-muted-foreground">Loading the countries you can collect in…</p>}
+              {markets && !usable.length && !error && (
+                <p className="text-sm text-muted-foreground">Mobile money collections are not enabled for your account in any country. Contact support to enable them.</p>
+              )}
+              {market && (
+                <>
+                  <Choice
+                    label="Country"
+                    options={COLLECTION_COUNTRIES.map((c) => {
+                      const listed = markets?.some((m) => m.country === c.value);
+                      const open = usable.some((m) => m.country === c.value);
+                      return { value: c.value, label: c.label, disabled: !open, note: listed ? 'Needs a USDT balance' : 'Not enabled' };
+                    })}
+                    value={country}
+                    onChange={pickCountry}
+                  />
+                  {assets.length > 1 && <Choice label="Receive in" options={assets.map((b) => ({ value: b.asset, label: b.asset }))} value={asset} onChange={setAsset} />}
+                  <div className="space-y-2">
+                    <Label htmlFor="collect-amount">Amount ({market.currency})</Label>
+                    <Input id="collect-amount" inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => isValidAmountInput(e.target.value) && setAmount(e.target.value)} autoComplete="off" required />
+                    {(market.min || market.max) && (
+                      <p className="text-xs text-muted-foreground">
+                        {market.min && market.max ? `From ${market.currency} ${market.min} to ${market.currency} ${market.max}.` : market.min ? `At least ${market.currency} ${market.min}.` : `At most ${market.currency} ${market.max}.`}
+                      </p>
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="collect-phone">Customer phone</Label>
+                    <Input id="collect-phone" type="tel" inputMode="tel" placeholder={countryInfo.phone} value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="off" required />
+                  </div>
+                  <Select id="collect-network" label="Mobile money network" options={market.networks.map((n) => ({ value: n, label: momoLabel(n) }))} value={network} onChange={setNetwork} />
+                </>
+              )}
               <p className="text-xs text-muted-foreground">The rate, fee and the amount credited are shown once the request is sent. Your balance is credited only when the customer pays.</p>
             </DialogBody>
             <DialogFooter>
               <DialogClose asChild><Button variant="outline" disabled={loading}>Cancel</Button></DialogClose>
-              <Button type="submit" disabled={loading}>{loading ? 'Sending…' : 'Send payment prompt'}</Button>
+              <Button type="submit" disabled={loading || !market}>{loading ? 'Sending…' : 'Send payment prompt'}</Button>
             </DialogFooter>
           </form>
         )}

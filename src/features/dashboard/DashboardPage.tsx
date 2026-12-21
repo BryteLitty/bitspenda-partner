@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Send, RefreshCw, ArrowDownLeft, ArrowUpRight, BadgeCheck, ChevronRight, Landmark, Smartphone } from 'lucide-react';
+import { ArrowRight, Send, RefreshCw, ArrowDownLeft, ArrowUpRight, ChevronRight, Landmark, Smartphone } from 'lucide-react';
 import { AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -17,11 +17,9 @@ import * as payoutsApi from '@/api/payouts';
 import * as walletApi from '@/api/wallet';
 import * as stablecoinApi from '@/api/stablecoin';
 import { formatStablecoin, isPositiveDecimal } from '@/lib/stablecoin';
-import * as kybApi from '@/api/kyb';
 import * as checkoutApi from '@/api/checkout';
 import type { Payout } from '@/types/payout';
 import type { Invoice, Payment } from '@/types/wallet';
-import type { KYBStatus } from '@/types/kyb';
 import type { CheckoutSettings } from '@/types/checkout';
 import { formatUsd, formatSats, formatPercent, formatRelative, formatDate, satsToUsd, toNumber, formatNumber } from '@/lib/format';
 import { bucketByLocalDay } from '@/lib/time-buckets';
@@ -30,6 +28,7 @@ import { CreatePayoutSheet } from './CreatePayoutSheet';
 import { CoinIcon, type CoinKind } from '@/components/brand/CoinIcon';
 import { PayoutDetailModal } from './PayoutDetailModal';
 import { DailyLimitsCard } from './DailyLimitsCard';
+import { TodayOverview } from './TodayOverview';
 import { OptionDialog, ReceiveDialog, SendDialog, type WalletOption } from '@/features/wallet/WalletDialogs';
 import { StablecoinDialogs } from '@/features/wallet/StablecoinParts';
 import { useStablecoins } from '@/features/wallet/useStablecoins';
@@ -54,14 +53,13 @@ const TYPE_META: Record<ActivityType, { label: string; icon: React.ReactNode }> 
 };
 
 async function loadDashboard() {
-  const [stats, payouts, balance, rate, invoices, payments, kyb, stablecoins, checkout] = await Promise.all([
+  const [stats, payouts, balance, rate, invoices, payments, stablecoins, checkout] = await Promise.all([
     payoutsApi.getPayoutStats(),
     payoutsApi.listPayouts({ page: 1, per_page: 100 }),
     walletApi.getBalance().catch(() => null),
     walletApi.getBTCRate().catch(() => null),
     walletApi.listInvoices(10, 0).catch(() => null),
     walletApi.listPayments(10, 0).catch(() => null),
-    kybApi.getKYBStatus().catch(() => null),
     // Empty while stablecoins are not enabled (the API answers 403).
     stablecoinApi.getStablecoinBalances().catch(() => []),
     checkoutApi.getCheckoutSettings().catch(() => null),
@@ -73,7 +71,6 @@ async function loadDashboard() {
     btcUsd: rate?.btc_usd && rate.btc_usd > 0 ? rate.btc_usd : null,
     invoices: invoices?.data ?? [],
     payments: payments?.data ?? [],
-    kybStatus: (kyb?.status ?? null) as KYBStatus | null,
     stablecoins,
     checkout,
   };
@@ -104,26 +101,6 @@ function SummaryRow({ label, value, hint, loading }: { label: string; value: str
         </span>
       )}
     </div>
-  );
-}
-
-function KybBanner({ status }: { status: KYBStatus }) {
-  const content = {
-    rejected: { tone: 'bg-negative-subtle text-negative-subtle-foreground border-negative/25', title: 'Business verification was rejected', body: 'Review the reason and resubmit your documents to enable transactions.' },
-    submitted: { tone: 'bg-info-subtle text-info-subtle-foreground border-info/25', title: 'Business verification in review', body: 'Your documents are being reviewed. This usually takes 1–2 business days.' },
-    pending: { tone: 'bg-warning-subtle text-warning-subtle-foreground border-warning/25', title: 'Business verification required', body: 'Complete your business verification to enable transactions.' },
-    approved: null,
-  }[status];
-  if (!content) return null;
-  return (
-    <Link to="/kyb" className={cn('flex items-center gap-3 rounded-xl border p-4 transition-opacity hover:opacity-90', content.tone)}>
-      <BadgeCheck aria-hidden="true" className="h-5 w-5 shrink-0" />
-      <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold">{content.title}</p>
-        <p className="text-sm opacity-90">{content.body}</p>
-      </div>
-      <ChevronRight aria-hidden="true" className="h-5 w-5 shrink-0" />
-    </Link>
   );
 }
 
@@ -257,8 +234,6 @@ export function DashboardPage() {
       {error && !data && <Card><ErrorState message={error} onRetry={reload} /></Card>}
       {error && data && <ErrorState inline title="Couldn't refresh the dashboard" message={error} onRetry={reload} />}
 
-      {data?.kybStatus && <KybBanner status={data.kybStatus} />}
-
       {(loading || data) && (
         <>
           {/* The money (with the only Send and Receive on the page) beside how payouts are going. */}
@@ -345,8 +320,7 @@ export function DashboardPage() {
             </Link>
           </section>
 
-          <DailyLimitsCard version={limitsVersion} />
-
+          {/* The trend, in view on opening the page. */}
           <section aria-label="Last 7 days" className="grid gap-4 lg:grid-cols-2">
             <ChartCard
               title="Payout volume, last 7 days"
@@ -421,6 +395,11 @@ export function DashboardPage() {
               </ResponsiveContainer>
             </ChartCard>
           </section>
+
+          <TodayOverview btcUsd={data?.btcUsd ?? null} version={limitsVersion} />
+
+          <DailyLimitsCard version={limitsVersion} />
+
 
           <Card className="overflow-hidden">
             <div className="flex items-center justify-between gap-3 px-5 py-4">

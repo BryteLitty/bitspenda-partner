@@ -18,8 +18,11 @@ import {
   serializeAssertionResponse,
 } from '@/lib/webauthn';
 
-export async function login(data: LoginRequest): Promise<LoginResponse> {
-  const response = await apiClient.post<LoginResponse>('/tenant/auth/login', data);
+/** Header carrying the Cloudflare Turnstile token on sign-in requests. */
+const turnstileHeaders = (token?: string) => (token ? { headers: { 'X-Turnstile-Token': token } } : undefined);
+
+export async function login(data: LoginRequest, turnstileToken?: string): Promise<LoginResponse> {
+  const response = await apiClient.post<LoginResponse>('/tenant/auth/login', data, turnstileHeaders(turnstileToken));
   return response.data;
 }
 
@@ -231,8 +234,8 @@ export interface ResetPasswordRequest {
   new_password: string;
 }
 
-export async function forgotPassword(data: ForgotPasswordRequest): Promise<void> {
-  await apiClient.post('/tenant/auth/forgot-password', data);
+export async function forgotPassword(data: ForgotPasswordRequest, turnstileToken?: string): Promise<void> {
+  await apiClient.post('/tenant/auth/forgot-password', data, turnstileHeaders(turnstileToken));
 }
 
 export async function verifyResetToken(token: string): Promise<VerifyResetTokenResponse> {

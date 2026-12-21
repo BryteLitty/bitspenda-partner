@@ -33,6 +33,20 @@ export interface KYBStatusResponse {
   tax_id?: string;
   incorporation_date?: string;
   website?: string;
+  /** Set while BitSpenda has asked an approved business to verify again. */
+  reverification?: KYBReverification | null;
+  /** 0 unverified (test mode), 1 identity verified, 2 business verified. */
+  verification_level?: number;
+  identity_verified?: boolean;
+}
+
+export interface KYBReverification {
+  requested_at: string;
+  reason: string;
+  mode: 'grace' | 'pause';
+  deadline?: string | null;
+  /** Whether live payments still run while the business verifies. */
+  live_active: boolean;
 }
 
 export interface BusinessInfoUpdate {

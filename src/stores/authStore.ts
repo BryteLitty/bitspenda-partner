@@ -1,9 +1,16 @@
 import { create } from 'zustand';
 import type { TenantAdmin } from '@/types/auth';
+import { IN_APP_TEST_MODE } from '@/lib/sandbox';
 
-export const ACCESS_TOKEN_KEY = 'tenant_access_token';
-export const REFRESH_TOKEN_KEY = 'tenant_refresh_token';
-export const SESSION_ID_KEY = 'tenant_session_id';
+// Test mode keeps its own sign-in under its own keys: a live token is never sent to the
+// sandbox engine, and a test token never to live.
+const LIVE_PREFIX = 'tenant_';
+const TEST_PREFIX = 'tenant_test_';
+const PREFIX = IN_APP_TEST_MODE ? TEST_PREFIX : LIVE_PREFIX;
+export const ACCESS_TOKEN_KEY = `${PREFIX}access_token`;
+export const REFRESH_TOKEN_KEY = `${PREFIX}refresh_token`;
+export const SESSION_ID_KEY = `${PREFIX}session_id`;
+const TEST_KEYS = [`${TEST_PREFIX}session_id`, `${TEST_PREFIX}access_token`, `${TEST_PREFIX}refresh_token`];
 // Per-session data that must not outlive a sign-out (it can hold recipient bank details).
 const SESSION_SCOPED_KEYS = ['payout_draft'];
 
@@ -85,6 +92,20 @@ export function readStoredSession(): StoredSession | null {
   return readStoredTokens();
 }
 
+/** Stores the test-mode sign-in from live, before switching into test mode. */
+export function storeTestSession(accessToken: string, refreshToken: string): void {
+  const [sessionIdKey, accessKey, refreshKey] = TEST_KEYS;
+  safeSetItem(sessionIdKey, newSessionId());
+  safeSetItem(accessKey, accessToken);
+  safeSetItem(refreshKey, refreshToken);
+}
+
+/** Removes test mode's sign-in from storage only. The tab's state is left alone, so nothing
+ *  re-renders as signed out (and flashes the sign-in page) before the page reloads into live. */
+export function clearTestSession(): void {
+  for (const key of TEST_KEYS) safeRemoveItem(key);
+}
+
 function newSessionId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -132,6 +153,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     safeRemoveItem(ACCESS_TOKEN_KEY);
     safeRemoveItem(REFRESH_TOKEN_KEY);
     safeRemoveItem(SESSION_ID_KEY);
+    // Signing out of live ends test mode's sign-in too: it was made from the live one.
+    if (!IN_APP_TEST_MODE) for (const key of TEST_KEYS) safeRemoveItem(key);
     clearSessionScopedData();
     set((s) => ({ ...signedOutState, sessionEpoch: s.sessionEpoch + 1 }));
   },

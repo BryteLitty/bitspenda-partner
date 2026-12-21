@@ -43,3 +43,10 @@ test('on-ramp order statuses read clearly', () => {
   assert.equal(statusLabel('quote_expired'), 'Quote expired');
   assert.equal(statusTone('completed'), 'positive');
 });
+
+test('webhook delivery states', () => {
+  assert.equal(statusTone('delivered'), 'positive');
+  assert.equal(statusTone('retrying'), 'warning');
+  assert.equal(statusTone('failed'), 'negative');
+  assert.equal(statusLabel('retrying'), 'Retrying');
+});

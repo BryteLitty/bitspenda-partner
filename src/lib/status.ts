@@ -13,6 +13,7 @@ const TONES: Record<string, Tone> = {
   approved: 'positive',
   active: 'positive',
   verified: 'positive',
+  delivered: 'positive',
 
   failed: 'negative',
   settlement_failed: 'negative',
@@ -26,6 +27,7 @@ const TONES: Record<string, Tone> = {
   awaiting_payment: 'warning',
   awaiting_deposit: 'warning',
   pending: 'warning',
+  retrying: 'warning',
   open: 'warning',
   submitted: 'info',
   processing: 'info',

@@ -1,6 +1,10 @@
 import { apiClient } from './client';
 import type {
   APIKey,
+  APIKeyEvent,
+  APIKeyScope,
+  APIKeySecurity,
+  RotationGrace,
   CreateAPIKeyRequest,
   CreateAPIKeyResponse,
   APIKeyListResponse,
@@ -33,9 +37,14 @@ export async function passkeyChallenge(): Promise<{
   };
 }
 
-export async function createAPIKeyWithPasskey(name: string, credential: PublicKeyCredential): Promise<CreateAPIKeyResponse> {
+export async function createAPIKeyWithPasskey(
+  name: string,
+  credential: PublicKeyCredential,
+  security: Pick<CreateAPIKeyRequest, 'scopes' | 'allowed_ips' | 'expires_at'> = {},
+): Promise<CreateAPIKeyResponse> {
   const assertion = serializeAssertionResponse(credential);
   const response = await apiClient.post<CreateAPIKeyResponse>('/tenant/api-keys', {
+    ...security,
     name,
     passkey_assertion: assertion,
   });
@@ -61,4 +70,32 @@ export async function getAPIKey(id: string): Promise<APIKey> {
 
 export async function revokeAPIKey(id: string): Promise<void> {
   await apiClient.delete(`/tenant/api-keys/${id}`);
+}
+
+/** The permissions a key can have, and whether the API offers per-key security. */
+export async function listScopes(): Promise<{ scopes: APIKeyScope[]; security: boolean }> {
+  try {
+    const response = await apiClient.get<{ scopes: APIKeyScope[]; security: boolean }>('/tenant/api-keys/scopes');
+    return response.data;
+  } catch {
+    return { scopes: [], security: false };
+  }
+}
+
+/** Sets every security setting of a key at once. */
+export async function updateKeySecurity(id: string, security: APIKeySecurity): Promise<APIKey> {
+  const response = await apiClient.patch<APIKey>(`/tenant/api-keys/${id}/security`, security);
+  return response.data;
+}
+
+/** A new client secret, shown once. The Client ID stays; the previous secret works for the grace period. */
+export async function regenerateSecret(id: string, grace: RotationGrace): Promise<string> {
+  const response = await apiClient.post<{ client_secret: string }>(`/tenant/api-keys/${id}/signing-secret`, { grace });
+  return response.data.client_secret;
+}
+
+/** A key's latest refused calls and first uses from new IPs. */
+export async function listKeyEvents(id: string): Promise<APIKeyEvent[]> {
+  const response = await apiClient.get<{ events: APIKeyEvent[] }>(`/tenant/api-keys/${id}/events`, { params: { limit: 50 } });
+  return response.data.events ?? [];
 }

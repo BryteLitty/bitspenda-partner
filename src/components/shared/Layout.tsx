@@ -25,11 +25,17 @@ import {
   Moon,
   Sun,
   ChevronDown,
+  Users,
   type LucideIcon,
+  FlaskConical,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { IN_APP_TEST_MODE, IS_SANDBOX, IS_SANDBOX_BUILD, LIVE_DASHBOARD_URL, setTestMode } from '@/lib/sandbox';
+import { TestModeSwitch } from '@/features/sandbox/TestModeSwitch';
+import { SandboxBar } from '@/features/sandbox/SandboxBar';
+import { VerificationBar } from '@/features/kyb/VerificationBar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { useAuthStore } from '@/stores/authStore';
+import { clearTestSession, useAuthStore } from '@/stores/authStore';
 import * as authApi from '@/api/auth';
 import * as payoutsApi from '@/api/payouts';
 import * as messagingApi from '@/api/messaging';
@@ -78,15 +84,18 @@ const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
     items: [
       { name: 'API Keys', href: '/api-keys', icon: Key },
       { name: 'Webhooks', href: '/settings/webhook', icon: Webhook },
+      ...(IS_SANDBOX ? [{ name: 'Test values', href: '/sandbox/test-values', icon: FlaskConical }] : []),
     ],
   },
   {
     title: 'Account',
     items: [
       { name: 'Account', href: '/account', icon: UserCircle },
+      { name: 'Team', href: '/team', icon: Users },
       { name: 'Verification', href: '/kyb', icon: BadgeCheck },
       { name: 'Notifications', href: '/notifications', icon: Bell },
-      { name: 'Security', href: '/security', icon: KeyRound },
+      // Sign-in security lives on live: the sandbox has no passwords or second factors of its own.
+      ...(IS_SANDBOX ? [] : [{ name: 'Security', href: '/security', icon: KeyRound }]),
       { name: 'Sessions', href: '/sessions', icon: Shield },
       { name: 'Audit Logs', href: '/audit-logs', icon: FileText },
     ],
@@ -222,8 +231,16 @@ export function Layout({ children }: LayoutProps) {
     } catch {
       // The local session ends regardless; the server token expires on its own.
     } finally {
-      logout();
-      navigate('/login');
+      // Test mode has no sign-in of its own: signing out of it returns to live. Its sign-in is
+      // cleared from storage only, so the sign-in page doesn't flash before live loads.
+      if (IN_APP_TEST_MODE) {
+        clearTestSession();
+        setTestMode(false);
+      } else {
+        logout();
+        if (IS_SANDBOX_BUILD) window.location.assign(`${LIVE_DASHBOARD_URL}/dashboard`);
+        else navigate('/login');
+      }
     }
   };
 
@@ -239,6 +256,7 @@ export function Layout({ children }: LayoutProps) {
 
   return (
     <div className="min-h-screen">
+      {IS_SANDBOX ? <SandboxBar /> : <VerificationBar />}
       <LiquidBackdrop variant="still" />
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-md focus:bg-card focus:px-3 focus:py-2 focus:shadow-overlay">
         Skip to content
@@ -309,6 +327,7 @@ export function Layout({ children }: LayoutProps) {
               {currentPage && <p className="truncate text-xs text-muted-foreground lg:hidden">{currentPage}</p>}
             </div>
             <div className="flex items-center gap-1">
+              <TestModeSwitch />
               <Button
                 variant="ghost"
                 size="icon"
@@ -342,14 +361,16 @@ export function Layout({ children }: LayoutProps) {
                     <UserCircle aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
                     Account
                   </Link>
-                  <Link to="/security" onClick={() => setUserMenuOpen(false)} className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm hover:bg-accent">
-                    <KeyRound aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
-                    Security
-                  </Link>
+                  {!IS_SANDBOX && (
+                    <Link to="/security" onClick={() => setUserMenuOpen(false)} className="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm hover:bg-accent">
+                      <KeyRound aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
+                      Security
+                    </Link>
+                  )}
                   <div className="my-1 border-t" />
                   <button type="button" onClick={handleLogout} className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-sm text-negative hover:bg-negative-subtle">
                     <LogOut aria-hidden="true" className="h-4 w-4" />
-                    Sign out
+                    {IS_SANDBOX ? 'Leave test mode' : 'Sign out'}
                   </button>
                 </PopoverContent>
               </Popover>

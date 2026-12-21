@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { Turnstile } from '@/components/shared/Turnstile';
+import { turnstileEnabled } from '@/lib/turnstile';
 import { useNavigate, Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,6 +11,7 @@ import { useAuthStore } from '@/stores/authStore';
 import * as authApi from '@/api/auth';
 import { getErrorMessage } from '@/api/client';
 import { KeyRound, Eye, EyeOff } from 'lucide-react';
+import { landAfterSignIn } from '@/features/sandbox/testMode';
 
 function supportsWebAuthn(): boolean {
   return !!(navigator.credentials && window.PublicKeyCredential);
@@ -29,19 +32,22 @@ export function LoginPage() {
 
   const supportsPasskey = supportsWebAuthn();
 
+  const [botToken, setBotToken] = useState('');
+  const [botReset, setBotReset] = useState(0);
+
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     setError('');
 
     try {
-      const result = await authApi.login({ email, password });
+      const result = await authApi.login({ email, password }, botToken);
 
       if (result.requires_mfa && result.mfa_token) {
         setMfaToken(result.mfa_token);
       } else if (result.access_token && result.refresh_token) {
         signIn(result.access_token, result.refresh_token);
-        navigate('/dashboard');
+        await landAfterSignIn(() => navigate('/dashboard'));
       } else if (result.requires_mfa_setup) {
         // This portal has no enrolment flow for a setup token yet.
         setError('Your account must set up two-factor authentication before signing in. Contact your BitSpenda account manager to finish setup.');
@@ -52,6 +58,7 @@ export function LoginPage() {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
+      setBotReset((n) => n + 1); // each check works once
     }
   };
 
@@ -74,7 +81,7 @@ export function LoginPage() {
 
       const result = await authApi.passkeyVerify(email, credential);
       signIn(result.access_token, result.refresh_token);
-      navigate('/dashboard');
+      await landAfterSignIn(() => navigate('/dashboard'));
     } catch (err) {
       if (err instanceof Error && err.name === 'NotAllowedError') {
         setError('Authentication was cancelled');
@@ -100,7 +107,7 @@ export function LoginPage() {
       });
 
       signIn(result.access_token, result.refresh_token);
-      navigate('/dashboard');
+      await landAfterSignIn(() => navigate('/dashboard'));
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -200,7 +207,8 @@ export function LoginPage() {
                       </button>
                     </div>
                   </div>
-                  <Button type="submit" className="w-full h-11" disabled={loading || !email || !password}>
+                  <Turnstile onToken={setBotToken} resetKey={botReset} action="business_login" />
+                  <Button type="submit" className="w-full h-11" disabled={loading || !email || !password || (turnstileEnabled && !botToken)}>
                     {loading ? <LoadingSpinner size="sm" /> : 'Sign In'}
                   </Button>
                 </form>

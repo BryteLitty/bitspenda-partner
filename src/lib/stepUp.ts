@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { IS_SANDBOX } from './sandbox.ts';
 
 /*
  * Second-factor confirmation ("step-up") for money and security actions.
@@ -16,21 +17,34 @@ const PROTECTED: { method: string; path: RegExp; action: string }[] = [
   { method: 'post', path: /^\/tenant\/payouts\/[^/]+\/initialize$/, action: 'Send this payout' },
   { method: 'post', path: /^\/tenant\/payouts\/[^/]+\/pay-from-balance$/, action: 'Send this payout from your balance' },
   { method: 'post', path: /^\/tenant\/wallet\/payments\/invoice$/, action: 'Pay this Lightning invoice' },
+  { method: 'post', path: /^\/tenant\/wallet\/freeze$/, action: 'Freeze all your wallets' },
+  { method: 'post', path: /^\/tenant\/team\/invites$/, action: 'Invite this team member' },
+  { method: 'patch', path: /^\/tenant\/team\/members\/[^/]+$/, action: 'Change this team member\'s role' },
+  { method: 'delete', path: /^\/tenant\/team\/members\/[^/]+$/, action: 'Remove this team member' },
   { method: 'post', path: /^\/tenant\/wallet\/payments\/ln-address$/, action: 'Send to this Lightning address' },
   { method: 'post', path: /^\/tenant\/wallet\/stablecoin-withdrawals$/, action: 'Send this withdrawal' },
+  { method: 'post', path: /^\/tenant\/wallet\/swaps$/, action: 'Make this swap' },
   { method: 'put', path: /^\/tenant\/checkout\/settings$/, action: 'Save your checkout settlement settings' },
   { method: 'put', path: /^\/tenant\/checkout\/lightning-address$/, action: 'Change your Lightning address' },
   { method: 'delete', path: /^\/tenant\/checkout\/lightning-address$/, action: 'Turn off your Lightning address' },
   { method: 'put', path: /^\/tenant\/checkout\/external-lightning-address$/, action: 'Change your external wallet' },
   { method: 'delete', path: /^\/tenant\/checkout\/external-lightning-address$/, action: 'Remove your external wallet' },
   { method: 'put', path: /^\/tenant\/settings\/webhook$/, action: 'Change your webhook URL' },
+  { method: 'post', path: /^\/tenant\/webhooks\/endpoints$/, action: 'Add a webhook endpoint' },
+  { method: 'patch', path: /^\/tenant\/webhooks\/endpoints\/[^/]+$/, action: 'Change this webhook endpoint' },
+  { method: 'post', path: /^\/tenant\/webhooks\/endpoints\/[^/]+\/secret$/, action: "Regenerate this webhook endpoint's secret" },
+  { method: 'delete', path: /^\/tenant\/webhooks\/endpoints\/[^/]+$/, action: 'Remove this webhook endpoint' },
   { method: 'post', path: /^\/tenant\/mfa\/totp\/disable$/, action: 'Turn off two-factor authentication' },
   { method: 'delete', path: /^\/tenant\/api-keys\/[^/]+$/, action: 'Revoke this API key' },
+  { method: 'patch', path: /^\/tenant\/api-keys\/[^/]+\/security$/, action: "Change this API key's security" },
+  { method: 'post', path: /^\/tenant\/api-keys\/[^/]+\/signing-secret$/, action: "Regenerate this API key's client secret" },
+  { method: 'post', path: /^\/tenant\/api-keys\/[^/]+\/rotate$/, action: 'Rotate this API key' },
 ];
 
 /** The action a request performs, if the API wants it confirmed; null otherwise. */
 export function stepUpActionFor(method: string | undefined, url: string | undefined): string | null {
-  if (!method || !url) return null;
+  // The sandbox asks for no second factor: its members have none there, and nothing moves real money.
+  if (IS_SANDBOX || !method || !url) return null;
   const path = url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
   const m = method.toLowerCase();
   return PROTECTED.find((p) => p.method === m && p.path.test(path))?.action ?? null;

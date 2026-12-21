@@ -21,7 +21,13 @@ import { CheckoutSettingsPage } from '@/features/checkout/CheckoutSettingsPage';
 import { PaymentLinksPage } from '@/features/checkout/PaymentLinksPage';
 import { CheckoutSessionsPage } from '@/features/checkout/CheckoutSessionsPage';
 import { KYBPage } from '@/features/kyb/KYBPage';
+import { VerifyOnLivePage } from '@/features/kyb/VerifyOnLivePage';
 import { NotificationsPage } from '@/features/notifications/NotificationsPage';
+import { TeamPage } from '@/features/team/TeamPage';
+import { IN_APP_TEST_MODE, IS_SANDBOX } from '@/lib/sandbox';
+import { SandboxHandoffPage } from '@/features/sandbox/SandboxHandoffPage';
+import { SandboxSignInPage } from '@/features/sandbox/SandboxSignInPage';
+import { TestValuesPage } from '@/features/sandbox/TestValuesPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuthStore();
@@ -63,29 +69,40 @@ export default function App() {
     <BrowserRouter>
       <ErrorBoundary>
       <Routes>
+        {IS_SANDBOX && <Route path="/sandbox-handoff" element={<SandboxHandoffPage />} />}
+        {IS_SANDBOX && (
+          <Route
+            path="/sandbox/test-values"
+            element={
+              <ProtectedRoute>
+                <TestValuesPage />
+              </ProtectedRoute>
+            }
+          />
+        )}
         <Route
           path="/login"
           element={
             <PublicRoute>
-              <LoginPage />
+              {IS_SANDBOX ? <SandboxSignInPage /> : <LoginPage />}
             </PublicRoute>
           }
         />
         <Route
           path="/invite/:token"
-          element={<AcceptInvitePage />}
+          element={IS_SANDBOX ? <SandboxSignInPage /> : <AcceptInvitePage />}
         />
         <Route
           path="/forgot-password"
           element={
             <PublicRoute>
-              <ForgotPasswordPage />
+              {IS_SANDBOX ? <SandboxSignInPage /> : <ForgotPasswordPage />}
             </PublicRoute>
           }
         />
         <Route
           path="/reset-password/:token"
-          element={<ResetPasswordPage />}
+          element={IS_SANDBOX ? <SandboxSignInPage /> : <ResetPasswordPage />}
         />
         <Route
           path="/dashboard"
@@ -139,7 +156,16 @@ export default function App() {
           path="/security"
           element={
             <ProtectedRoute>
-              <SecurityPage />
+              {/* The sandbox has no sign-in security of its own: it lives on live. */}
+              {IS_SANDBOX ? <Navigate to="/dashboard" replace /> : <SecurityPage />}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/team"
+          element={
+            <ProtectedRoute>
+              <TeamPage />
             </ProtectedRoute>
           }
         />
@@ -195,7 +221,7 @@ export default function App() {
           path="/kyb"
           element={
             <ProtectedRoute>
-              <KYBPage />
+              {IN_APP_TEST_MODE ? <VerifyOnLivePage /> : <KYBPage />}
             </ProtectedRoute>
           }
         />

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { RefreshCw, ArrowDownLeft, ArrowUpRight, Snowflake, Inbox, Download, Smartphone, Landmark } from 'lucide-react';
+import { RefreshCw, ArrowDownLeft, ArrowUpRight, ArrowLeftRight, Snowflake, Inbox, Download, Smartphone, Landmark, FlaskConical } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatCard } from '@/components/ui/stat-card';
@@ -26,7 +26,13 @@ import { downloadText } from '@/lib/download';
 import { StablecoinDialogs, StablecoinTabPanels, StablecoinTabTriggers } from './StablecoinParts';
 import { useStablecoins } from './useStablecoins';
 import { formatStablecoin, isPositiveDecimal } from '@/lib/stablecoin';
+import { SimulateActions } from '@/features/sandbox/SimulateActions';
+import { AddTestFundsDialog } from '@/features/sandbox/AddTestFundsDialog';
+import * as sandboxApi from '@/api/sandbox';
+import { IS_SANDBOX } from '@/lib/sandbox';
 import { CreatePayoutSheet } from '@/features/dashboard/CreatePayoutSheet';
+import { SwapDialog } from './SwapDialog';
+import * as swapsApi from '@/api/swaps';
 
 const PAGE_SIZE = 10;
 
@@ -68,6 +74,15 @@ function WalletInvoiceDialog({ invoice, btcUsd, onClose }: { invoice: Invoice; b
             <DetailRow label="Expires" value={current.expires_at ? formatDateTime(current.expires_at) : undefined} />
             {current.payment_hash && <HashRow label="Payment hash" value={current.payment_hash} />}
           </dl>
+          {pending && (
+            <SimulateActions
+              onDone={refresh}
+              actions={[
+                { label: 'Mark paid', done: 'Invoice marked paid. Your balance updates on the next check, within a minute.', run: () => sandboxApi.simulateLightning(current.payment_request, 'pay') },
+                { label: 'Expire', done: 'Invoice expired.', tone: 'negative', run: () => sandboxApi.simulateLightning(current.payment_request, 'expire') },
+              ]}
+            />
+          )}
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={refresh} disabled={refreshing}>
@@ -90,6 +105,8 @@ export function WalletPage() {
   // Receive asks which coin or method.
   const [chooser, setChooser] = useState<'receive' | 'send' | null>(null);
   const [showPayout, setShowPayout] = useState(false);
+  const [testFunds, setTestFunds] = useState(false);
+  const [showSwap, setShowSwap] = useState(false);
   const stable = useStablecoins();
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
@@ -101,8 +118,12 @@ export function WalletPage() {
   const invoices = useAsync(() => walletApi.listInvoices(PAGE_SIZE, (invoicePage - 1) * PAGE_SIZE), `invoices:${invoicePage}`);
   const payments = useAsync(() => walletApi.listPayments(PAGE_SIZE, (paymentPage - 1) * PAGE_SIZE), `payments:${paymentPage}`);
 
+  // Swaps between Bitcoin and USDT, for the All list. A swap-less account (404/403) shows none.
+  const swaps = useAsync(() => (stable.enabled ? swapsApi.listSwaps(PAGE_SIZE).catch(() => []) : Promise.resolve([])), `swaps:${stable.enabled}`);
+
   const reloadAll = () => {
     summary.reload();
+    swaps.reload();
     invoices.reload();
     payments.reload();
     stable.reload();
@@ -115,12 +136,14 @@ export function WalletPage() {
   const refreshing = summary.refreshing || invoices.refreshing || payments.refreshing || stable.refreshing;
   const btcReady = !!balance && !frozen;
   const canSendBtc = btcReady && balance.available_sats > 0;
+  // Swaps need Bitcoin and at least one stablecoin balance.
+  const canSwap = btcReady && stable.balances.length > 0;
   const coinIcon = (asset: string) => (COIN_KINDS[asset] ? <CoinIcon kind={COIN_KINDS[asset]} size={32} /> : null);
 
   const receiveOptions: WalletOption[] = [
     { key: 'btc', icon: <CoinIcon kind="btc" size={32} />, title: 'Bitcoin', detail: 'Lightning invoice', disabled: !btcReady },
     ...stable.balances.map((b) => ({ key: `deposit:${b.asset}`, icon: coinIcon(b.asset), title: b.asset, detail: 'On-chain deposit to your address' })),
-    ...(stable.collectionsOn ? [{ key: 'collect', icon: <Smartphone className="h-5 w-5 text-muted-foreground" />, title: 'Mobile money', detail: 'Collect from a customer in Ghana, credited as stablecoin' }] : []),
+    ...(stable.collectionsOn ? [{ key: 'collect', icon: <Smartphone className="h-5 w-5 text-muted-foreground" />, title: 'Mobile money', detail: 'Collect from a customer by mobile money, credited as stablecoin' }] : []),
   ];
   const payable = ['Bitcoin', ...stable.balances.filter((b) => b.payout_enabled === true).map((b) => b.asset)];
   const sendOptions: WalletOption[] = [
@@ -178,7 +201,7 @@ export function WalletPage() {
 
   // Every kind of wallet transaction in one list, newest first. It is built from the rows the
   // other tabs have loaded, so it holds the most recent of each kind, not the whole history.
-  const allSources = [invoices, payments, ...(stable.enabled ? [stable.deposits, stable.withdrawals, stable.collections] : [])];
+  const allSources = [invoices, payments, ...(stable.enabled ? [stable.deposits, stable.withdrawals, stable.collections, swaps] : [])];
   const allRows = [
     ...(invoices.data?.data ?? []).map((inv) => ({
       key: `inv-${inv.id}`, at: inv.created_at, type: 'Bitcoin deposit', detail: inv.description,
@@ -196,6 +219,14 @@ export function WalletPage() {
       ...(stable.withdrawals.data ?? []).map((w) => ({
         key: `sw-${w.reference}`, at: w.created_at, type: `${w.asset} withdrawal`, detail: w.address,
         status: w.status as string | null, incoming: false, amount: formatStablecoin(w.amount, w.asset), open: () => stable.setSelectedWithdrawal(w),
+      })),
+      ...(swaps.data ?? []).map((sw) => ({
+        key: `swap-${sw.id}`, at: sw.confirmed_at ?? sw.created_at, type: `Swap ${sw.from_asset} → ${sw.to_asset}`,
+        detail: `${sw.from_asset === 'BTC' ? formatSats(Math.round((toNumber(sw.send_amount) ?? 0) * 100_000_000)) : formatStablecoin(sw.send_amount, sw.from_asset)} sent`,
+        status: sw.status as string | null, incoming: true,
+        // A failed swap received nothing: the amount sent went back to the balance.
+        amount: sw.status === 'failed' ? '—' : sw.to_asset === 'BTC' ? formatSats(Math.round((toNumber(sw.receive_amount) ?? 0) * 100_000_000)) : formatStablecoin(sw.receive_amount, sw.to_asset),
+        open: undefined as (() => void) | undefined,
       })),
       ...(stable.collections.data ?? []).map((c) => ({
         key: `sc-${c.reference}`, at: c.created_at, type: 'Mobile money collection', detail: `${c.phone} · ${formatCurrency(c.amount, c.currency)}`,
@@ -231,10 +262,22 @@ export function WalletPage() {
               <ArrowDownLeft aria-hidden="true" className="h-4 w-4" />
               Receive
             </Button>
+            {canSwap && (
+              <Button variant="outline" onClick={() => setShowSwap(true)}>
+                <ArrowLeftRight aria-hidden="true" className="h-4 w-4" />
+                Swap
+              </Button>
+            )}
             <Button onClick={() => setChooser('send')}>
               <ArrowUpRight aria-hidden="true" className="h-4 w-4" />
               Send
             </Button>
+            {IS_SANDBOX && stable.enabled && (
+              <Button variant="outline" onClick={() => setTestFunds(true)}>
+                <FlaskConical aria-hidden="true" className="h-4 w-4" />
+                Add test funds
+              </Button>
+            )}
           </>
         }
       />
@@ -517,6 +560,10 @@ export function WalletPage() {
       {chooser === 'receive' && <OptionDialog title="Receive" description="What do you want to receive?" options={receiveOptions} onSelect={choose} onClose={() => setChooser(null)} />}
       {chooser === 'send' && <OptionDialog title="Send" description="Where is the money going?" options={sendOptions} onSelect={choose} onClose={() => setChooser(null)} />}
       <CreatePayoutSheet open={showPayout} onOpenChange={setShowPayout} onSuccess={reloadAll} />
+      {IS_SANDBOX && <AddTestFundsDialog open={testFunds} onOpenChange={setTestFunds} onDone={reloadAll} />}
+      {showSwap && balance && stable.balances.length > 0 && (
+        <SwapDialog availableSats={balance.available_sats} stablecoins={stable.balances} onClose={() => setShowSwap(false)} onSwapped={reloadAll} />
+      )}
       {stable.enabled && <StablecoinDialogs s={stable} />}
 
       {dialog === 'receive' && <ReceiveDialog onClose={() => setDialog(null)} onCreated={() => { invoices.reload(); summary.reload(); }} />}
