@@ -44,8 +44,18 @@ export async function getPayout(id: string): Promise<Payout> {
 /**
  * Update webhook settings (JWT auth)
  */
-export async function updateWebhook(webhookUrl: string): Promise<{ message: string; webhook_url: string; webhook_secret: string }> {
+// Saving the URL keeps the signing secret. webhook_secret is sent only when
+// a new one was made (the first save); older APIs always send one.
+export async function updateWebhook(webhookUrl: string): Promise<{ message: string; webhook_url: string; webhook_secret?: string; secret_changed?: boolean }> {
   const response = await apiClient.put('/tenant/settings/webhook', { webhook_url: webhookUrl });
+  return response.data;
+}
+
+/**
+ * A new signing secret for the primary webhook URL, shown once (JWT auth).
+ */
+export async function rollWebhookSecret(): Promise<{ webhook_secret: string }> {
+  const response = await apiClient.post('/tenant/settings/webhook/roll-secret');
   return response.data;
 }
 
