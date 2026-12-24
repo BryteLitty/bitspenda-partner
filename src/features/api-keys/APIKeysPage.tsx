@@ -375,9 +375,12 @@ export function APIKeysPage() {
                 </Button>
               </form>
             ) : (
+              <div className="flex flex-wrap items-center gap-3">
               <Button size="sm" onClick={createWithPasskey} disabled={creating}>
-                {creating ? <LoadingSpinner size="sm" /> : <><Fingerprint className="mr-1 h-4 w-4" />Create key with passkey</>}
+                {creating ? <LoadingSpinner size="sm" /> : <><Fingerprint className="mr-1 h-4 w-4" />Confirm with your passkey</>}
               </Button>
+              <p className="text-xs text-muted-foreground">Uses a passkey you already added on this site, then creates the key. No passkey here? Use an authenticator code.</p>
+              </div>
             )}
               </>
             )}
