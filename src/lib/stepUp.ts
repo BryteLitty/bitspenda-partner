@@ -30,6 +30,7 @@ const PROTECTED: { method: string; path: RegExp; action: string }[] = [
   { method: 'put', path: /^\/tenant\/checkout\/external-lightning-address$/, action: 'Change your external wallet' },
   { method: 'delete', path: /^\/tenant\/checkout\/external-lightning-address$/, action: 'Remove your external wallet' },
   { method: 'put', path: /^\/tenant\/settings\/webhook$/, action: 'Change your webhook URL' },
+  { method: 'post', path: /^\/tenant\/settings\/webhook\/roll-secret$/, action: 'Roll your webhook signing secret' },
   { method: 'post', path: /^\/tenant\/webhooks\/endpoints$/, action: 'Add a webhook endpoint' },
   { method: 'patch', path: /^\/tenant\/webhooks\/endpoints\/[^/]+$/, action: 'Change this webhook endpoint' },
   { method: 'post', path: /^\/tenant\/webhooks\/endpoints\/[^/]+\/secret$/, action: "Regenerate this webhook endpoint's secret" },

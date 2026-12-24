@@ -6,7 +6,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
-import { Copy, Eye, EyeOff, Check, AlertCircle, Send } from 'lucide-react';
+import { Copy, Eye, EyeOff, Check, AlertCircle, Send, RefreshCw } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import * as payoutsApi from '@/api/payouts';
 import { WebhookDeliveryLog } from './WebhookDeliveryLog';
 import { TestWebhookDialog } from './TestWebhookDialog';
@@ -27,6 +37,8 @@ export function WebhookSettingsPage() {
   const [showSecret, setShowSecret] = useState(false);
   const [savingWebhook, setSavingWebhook] = useState(false);
   const [copiedSecret, setCopiedSecret] = useState(false);
+  const [confirmRoll, setConfirmRoll] = useState(false);
+  const [rolling, setRolling] = useState(false);
   // Which endpoint the test dialog opens on: '' is the primary URL; null is closed.
   const [testTarget, setTestTarget] = useState<string | null>(null);
   const [endpointsKey, setEndpointsKey] = useState(0);
@@ -72,13 +84,30 @@ export function WebhookSettingsPage() {
     setSuccess('');
     try {
       const result = await payoutsApi.updateWebhook(webhookUrl);
-      setWebhookSecret(result.webhook_secret);
+      const changed = result.secret_changed ?? !!result.webhook_secret;
+      setWebhookSecret(changed ? result.webhook_secret ?? '' : '');
       setStatus((prev) => (prev ? { ...prev, webhook_configured: true } : prev));
-      setSuccess('Webhook configured successfully');
+      setSuccess(changed ? 'Webhook configured. Save your signing secret below.' : 'Webhook URL saved. Your signing secret did not change.');
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
       setSavingWebhook(false);
+    }
+  };
+
+  const handleRollSecret = async () => {
+    setRolling(true);
+    setError('');
+    setSuccess('');
+    try {
+      const result = await payoutsApi.rollWebhookSecret();
+      setWebhookSecret(result.webhook_secret);
+      setShowSecret(false);
+      setSuccess('New signing secret made. Put it in your server now: deliveries are signed with it from now on.');
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setRolling(false);
     }
   };
 
@@ -188,7 +217,27 @@ export function WebhookSettingsPage() {
                   <Send aria-hidden="true" className="h-4 w-4" />Send test webhook
                 </Button>
               )}
+              {status?.webhook_configured && (
+                <Button variant="outline" onClick={() => setConfirmRoll(true)} disabled={rolling}>
+                  {rolling ? <LoadingSpinner size="sm" /> : <RefreshCw aria-hidden="true" className="h-4 w-4" />}Roll signing secret
+                </Button>
+              )}
             </div>
+            <p className="text-xs text-muted-foreground">Changing the URL keeps your signing secret. Roll it only if it leaked or you lost it.</p>
+            <AlertDialog open={confirmRoll} onOpenChange={setConfirmRoll}>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Roll your signing secret?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    You get a new secret, shown once. Webhooks are signed with it straight away, so your server rejects them until you update it there. Failed deliveries can be resent from the log below.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => void handleRollSecret()}>Roll secret</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           </CardContent>
         </Card>
 
