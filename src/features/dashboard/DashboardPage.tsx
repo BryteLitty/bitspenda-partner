@@ -18,10 +18,12 @@ import * as walletApi from '@/api/wallet';
 import * as stablecoinApi from '@/api/stablecoin';
 import { formatStablecoin, isPositiveDecimal } from '@/lib/stablecoin';
 import * as checkoutApi from '@/api/checkout';
+import * as onrampApi from '@/api/onramp';
+import type { OnrampOrder } from '@/types/onramp';
 import type { Payout } from '@/types/payout';
 import type { Invoice, Payment } from '@/types/wallet';
 import type { CheckoutSettings } from '@/types/checkout';
-import { formatUsd, formatSats, formatPercent, formatRelative, formatDate, satsToUsd, toNumber, formatNumber } from '@/lib/format';
+import { formatCurrency, formatUsd, formatSats, formatPercent, formatRelative, formatDate, satsToUsd, toNumber, formatNumber } from '@/lib/format';
 import { bucketByLocalDay } from '@/lib/time-buckets';
 import { cn } from '@/lib/utils';
 import { CreatePayoutSheet } from './CreatePayoutSheet';
@@ -33,7 +35,7 @@ import { OptionDialog, ReceiveDialog, SendDialog, type WalletOption } from '@/fe
 import { StablecoinDialogs } from '@/features/wallet/StablecoinParts';
 import { useStablecoins } from '@/features/wallet/useStablecoins';
 
-type ActivityType = 'payout' | 'deposit' | 'wallet_payment';
+type ActivityType = 'payout' | 'deposit' | 'wallet_payment' | 'onramp';
 
 interface Activity {
   id: string;
@@ -50,10 +52,11 @@ const TYPE_META: Record<ActivityType, { label: string; icon: React.ReactNode }> 
   payout: { label: 'Payout', icon: <Send className="h-3.5 w-3.5" /> },
   deposit: { label: 'Deposit', icon: <ArrowDownLeft className="h-3.5 w-3.5" /> },
   wallet_payment: { label: 'Payment', icon: <ArrowUpRight className="h-3.5 w-3.5" /> },
+  onramp: { label: 'On-ramp', icon: <Smartphone className="h-3.5 w-3.5" /> },
 };
 
 async function loadDashboard() {
-  const [stats, payouts, balance, rate, invoices, payments, stablecoins, checkout] = await Promise.all([
+  const [stats, payouts, balance, rate, invoices, payments, stablecoins, checkout, onramp] = await Promise.all([
     payoutsApi.getPayoutStats(),
     payoutsApi.listPayouts({ page: 1, per_page: 100 }),
     walletApi.getBalance().catch(() => null),
@@ -63,6 +66,8 @@ async function loadDashboard() {
     // Empty while stablecoins are not enabled (the API answers 403).
     stablecoinApi.getStablecoinBalances().catch(() => []),
     checkoutApi.getCheckoutSettings().catch(() => null),
+    // Null while on-ramp is not enabled for this business (the API answers 403).
+    onrampApi.listOnrampOrders({ limit: 10, offset: 0 }).catch(() => null),
   ]);
   return {
     stats,
@@ -73,6 +78,7 @@ async function loadDashboard() {
     payments: payments?.data ?? [],
     stablecoins,
     checkout,
+    onrampOrders: onramp?.orders ?? [],
   };
 }
 
@@ -124,7 +130,7 @@ export function DashboardPage() {
 
   const derived = useMemo(() => {
     if (!data) return null;
-    const { stats, payouts, invoices, payments, btcUsd } = data;
+    const { stats, payouts, invoices, payments, onrampOrders, btcUsd } = data;
     const completed = payouts.filter((p) => p.status === 'completed');
     const days = bucketByLocalDay(completed, 7, (p) => p.completed_at || p.created_at, (p) => toNumber(p.usd_amount ?? p.amount) ?? 0);
     const weekVolume = days.reduce((s, d) => s + d.total, 0);
@@ -167,6 +173,15 @@ export function DashboardPage() {
           secondary: usd === null ? undefined : formatSats(pay.amount_sats),
         };
       }),
+      ...onrampOrders.map((o: OnrampOrder): Activity => ({
+        id: o.id,
+        type: 'onramp',
+        reference: o.external_ref || o.id.slice(0, 8),
+        status: o.status,
+        createdAt: o.created_at,
+        primary: formatCurrency(o.amount_fiat ?? o.amount_ghs, o.currency ?? 'GHS'),
+        secondary: formatSats(o.amount_sats),
+      })),
     ]
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
       .slice(0, 8);
@@ -405,7 +420,7 @@ export function DashboardPage() {
             <div className="flex items-center justify-between gap-3 px-5 py-4">
               <div>
                 <h2 className="font-heading text-base font-semibold">Recent activity</h2>
-                <p className="text-sm text-muted-foreground">Latest payouts, deposits and wallet payments</p>
+                <p className="text-sm text-muted-foreground">Latest payouts, on-ramp orders, deposits and wallet payments</p>
               </div>
               <Link to="/payouts" className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 py-1 text-sm font-medium text-brand-text hover:underline">
                 View all
@@ -416,7 +431,7 @@ export function DashboardPage() {
               <EmptyState
                 icon={<Send />}
                 title="No activity yet"
-                description="Payouts, deposits and wallet payments will appear here."
+                description="Payouts, on-ramp orders, deposits and wallet payments will appear here."
                 action={<Button onClick={() => setShowCreate(true)}>Send your first payout</Button>}
               />
             ) : (
