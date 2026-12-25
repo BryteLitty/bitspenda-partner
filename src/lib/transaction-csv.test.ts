@@ -62,3 +62,15 @@ test('transactions CSV covers swaps, stablecoin deposits and withdrawals, and co
   assert.equal(wd, 'WD-1,stablecoin_withdrawal,completed,WD-1,,2026-12-09T02:39:00.000Z,2026-12-09T02:45:00.000Z,,,,,,,,USDT,2,1,,');
   assert.equal(col, 'COL-1,collection,succeeded,COL-1,,2026-12-12T22:21:00.000Z,,,,,,,,KE,USDT,3.56,0.04,,');
 });
+
+test('transactions CSV covers on-ramp orders in their local currency', () => {
+  const order = {
+    id: 'onr_1', external_ref: 'ONR-1', direction: 'buy', lightning_type: 'address', lightning_destination: 'a@b.c',
+    phone_number: '254700000000', network: 'mpesa', amount_ghs: 0, country: 'KE', currency: 'KES', amount_fiat: 150.13,
+    fee_fiat: 12.5, amount_usd: 1.16, amount_sats: 2000, fee_ghs: 0, rate_btc_usd: 58000, rate_ghs_usd: 0.08,
+    collection_provider: 'bitnob_momo', status: 'completed', collection_status: 'completed', lightning_status: 'completed',
+    quote_expires_at: '2026-12-24T10:05:00Z', created_at: '2026-12-24T10:00:00Z', completed_at: '2026-12-24T10:01:00Z',
+  };
+  const [, o] = lines(toCsv([{ type: 'onramp', original: order }], TRANSACTION_COLUMNS));
+  assert.equal(o, 'onr_1,onramp,completed,ONR-1,,2026-12-24T10:00:00.000Z,2026-12-24T10:01:00.000Z,1.16,,2000,,150.13,KES,KE,,,,,');
+});

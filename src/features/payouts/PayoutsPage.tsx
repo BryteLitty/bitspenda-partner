@@ -17,6 +17,8 @@ import * as payoutsApi from '@/api/payouts';
 import * as walletApi from '@/api/wallet';
 import * as stablecoinApi from '@/api/stablecoin';
 import * as swapsApi from '@/api/swaps';
+import * as onrampApi from '@/api/onramp';
+import type { OnrampOrder } from '@/types/onramp';
 import type { Payout } from '@/types/payout';
 import type { Invoice, Payment } from '@/types/wallet';
 import type { StablecoinCollection, StablecoinDeposit, StablecoinWithdrawal } from '@/types/stablecoin';
@@ -33,7 +35,7 @@ import { downloadText } from '@/lib/download';
 const LOAD_LIMIT = 100;
 const PAGE_SIZE = 20;
 
-type TxType = 'payout' | 'deposit' | 'wallet_payment' | 'swap' | 'stablecoin_deposit' | 'stablecoin_withdrawal' | 'collection';
+type TxType = 'payout' | 'deposit' | 'wallet_payment' | 'swap' | 'stablecoin_deposit' | 'stablecoin_withdrawal' | 'collection' | 'onramp';
 
 interface Tx {
   id: string;
@@ -55,11 +57,12 @@ const TYPE_META: Record<TxType, { label: string; icon: React.ReactNode }> = {
   stablecoin_deposit: { label: 'Stablecoin deposit', icon: <ArrowDownLeft className="h-3.5 w-3.5" /> },
   stablecoin_withdrawal: { label: 'Stablecoin withdrawal', icon: <ArrowUpRight className="h-3.5 w-3.5" /> },
   collection: { label: 'Mobile money collection', icon: <Smartphone className="h-3.5 w-3.5" /> },
+  onramp: { label: 'On-ramp', icon: <Smartphone className="h-3.5 w-3.5" /> },
 };
 
 const TYPE_PLURAL: Record<TxType, string> = {
   payout: 'payouts', deposit: 'deposits', wallet_payment: 'wallet payments', swap: 'swaps',
-  stablecoin_deposit: 'stablecoin deposits', stablecoin_withdrawal: 'stablecoin withdrawals', collection: 'collections',
+  stablecoin_deposit: 'stablecoin deposits', stablecoin_withdrawal: 'stablecoin withdrawals', collection: 'collections', onramp: 'on-ramp orders',
 };
 
 // Types with a detail dialog on this page; the others are shown in full on the Wallet page.
@@ -80,7 +83,7 @@ const assetAmount = (amount: string, asset: string) =>
   asset === 'BTC' ? formatSats(Math.round((toNumber(amount) ?? 0) * 100_000_000)) : formatStablecoin(amount, asset);
 
 async function loadTransactions() {
-  const [payouts, stats, invoices, payments, rate, swaps, stableDeposits, stableWithdrawals, collections] = await Promise.all([
+  const [payouts, stats, invoices, payments, rate, swaps, stableDeposits, stableWithdrawals, collections, onramp] = await Promise.all([
     payoutsApi.listPayouts({ page: 1, per_page: LOAD_LIMIT }),
     payoutsApi.getPayoutStats(),
     walletApi.listInvoices(LOAD_LIMIT, 0).catch(() => null),
@@ -90,6 +93,8 @@ async function loadTransactions() {
     stablecoinList(() => stablecoinApi.listStablecoinDeposits(LOAD_LIMIT)),
     stablecoinList(() => stablecoinApi.listStablecoinWithdrawals(LOAD_LIMIT)),
     stablecoinList(() => stablecoinApi.listCollections(LOAD_LIMIT)),
+    // Empty while on-ramp is not enabled for the business (403/404); any other error is a failure.
+    onrampApi.listOnrampOrders({ limit: LOAD_LIMIT, offset: 0 }).then((r) => r.orders, (err) => (onrampApi.isOnrampUnavailable(err) ? [] : null)),
   ]);
   return {
     payouts: payouts.data ?? [],
@@ -103,10 +108,12 @@ async function loadTransactions() {
     stableDeposits: stableDeposits ?? [],
     stableWithdrawals: stableWithdrawals ?? [],
     collections: collections ?? [],
+    onrampOrders: onramp ?? [],
     // These lists are optional for the page, but an export without them would look complete.
     failed: {
       payout: false, deposit: invoices === null, wallet_payment: payments === null, swap: swaps === null,
       stablecoin_deposit: stableDeposits === null, stablecoin_withdrawal: stableWithdrawals === null, collection: collections === null,
+      onramp: onramp === null,
     } satisfies Record<TxType, boolean>,
     btcUsd: rate?.btc_usd && rate.btc_usd > 0 ? rate.btc_usd : null,
   };
@@ -169,6 +176,13 @@ export function PayoutsPage() {
         reference: c.reference, details: `${c.phone} · ${formatCurrency(c.amount, c.currency)}`,
         amount: c.status === 'failed' ? '—' : formatStablecoin(c.credited, c.asset),
       })),
+      ...data.onrampOrders.map((o: OnrampOrder): Tx => ({
+        id: o.id, type: 'onramp', status: o.status, original: o, createdAt: o.created_at,
+        reference: o.external_ref || o.id.slice(0, 12),
+        details: [o.phone_number, formatSats(o.amount_sats)].filter(Boolean).join(' · '),
+        amount: formatCurrency(o.amount_fiat ?? o.amount_ghs, o.currency ?? 'GHS'),
+        amountSub: formatUsd(o.amount_usd),
+      })),
     ].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [data]);
 
@@ -197,6 +211,7 @@ export function PayoutsPage() {
         stablecoin_deposit: full(data.stableDeposits.length),
         stablecoin_withdrawal: full(data.stableWithdrawals.length),
         collection: full(data.collections.length),
+        onramp: full(data.onrampOrders.length),
       }
     : null;
   const truncated = !!truncatedByType && Object.values(truncatedByType).some(Boolean);

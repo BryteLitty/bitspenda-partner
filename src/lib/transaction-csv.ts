@@ -4,6 +4,7 @@ import type { Payout } from '../types/payout.ts';
 import type { Invoice, Payment } from '../types/wallet.ts';
 import type { StablecoinCollection, StablecoinDeposit, StablecoinWithdrawal } from '../types/stablecoin.ts';
 import type { Swap } from '../types/swap.ts';
+import type { OnrampOrder } from '../types/onramp.ts';
 import { decimal, integer, isoTimestamp, type CsvColumn } from './csv.ts';
 
 export type TransactionRow =
@@ -13,7 +14,8 @@ export type TransactionRow =
   | { type: 'swap'; original: Swap }
   | { type: 'stablecoin_deposit'; original: StablecoinDeposit }
   | { type: 'stablecoin_withdrawal'; original: StablecoinWithdrawal }
-  | { type: 'collection'; original: StablecoinCollection };
+  | { type: 'collection'; original: StablecoinCollection }
+  | { type: 'onramp'; original: OnrampOrder };
 
 const payout = (r: TransactionRow) => (r.type === 'payout' ? r.original : null);
 const invoice = (r: TransactionRow) => (r.type === 'deposit' ? r.original : null);
@@ -41,6 +43,8 @@ function rowReference(r: TransactionRow): string | undefined {
       return r.original.tenant_reference || r.original.reference;
     case 'stablecoin_deposit':
       return r.original.tx_hash;
+    case 'onramp':
+      return r.original.external_ref;
     default:
       return r.original.reference;
   }
@@ -57,6 +61,7 @@ function rowCompleted(r: TransactionRow): string | undefined {
     case 'swap':
     case 'stablecoin_withdrawal':
     case 'collection':
+    case 'onramp':
       return r.original.completed_at;
     case 'stablecoin_deposit':
       return r.original.credited_at;
@@ -84,6 +89,7 @@ function assetAmount(r: TransactionRow): { asset?: string; amount?: string; fee?
 
 const swap = (r: TransactionRow) => (r.type === 'swap' ? r.original : null);
 const collection = (r: TransactionRow) => (r.type === 'collection' ? r.original : null);
+const onramp = (r: TransactionRow) => (r.type === 'onramp' ? r.original : null);
 
 export const TRANSACTION_COLUMNS: CsvColumn<TransactionRow>[] = [
   { header: 'id', value: rowId },
@@ -93,16 +99,16 @@ export const TRANSACTION_COLUMNS: CsvColumn<TransactionRow>[] = [
   { header: 'description', value: (r) => invoice(r)?.description },
   { header: 'created_at', value: (r) => isoTimestamp(rowCreated(r)) },
   { header: 'completed_at', value: (r) => isoTimestamp(rowCompleted(r)) },
-  { header: 'amount_usd', value: (r) => { const p = payout(r); return p ? decimal(p.usd_amount ?? p.amount) : null; } },
+  { header: 'amount_usd', value: (r) => { const p = payout(r); if (p) return decimal(p.usd_amount ?? p.amount); const o = onramp(r); return o ? decimal(o.amount_usd) : null; } },
   { header: 'fee_usd', value: (r) => decimal(payout(r)?.fees) },
   {
     header: 'amount_sats',
-    value: (r) => (r.type === 'payout' ? integer(r.original.customer_sats) : r.type === 'deposit' || r.type === 'wallet_payment' ? integer(r.original.amount_sats) : null),
+    value: (r) => (r.type === 'payout' ? integer(r.original.customer_sats) : r.type === 'deposit' || r.type === 'wallet_payment' || r.type === 'onramp' ? integer(r.original.amount_sats) : null),
   },
   { header: 'fee_sats', value: (r) => integer(payment(r)?.fee_sats) },
-  { header: 'settlement_amount', value: (r) => decimal(payout(r)?.settlement_amount) },
-  { header: 'settlement_currency', value: (r) => payout(r)?.to_currency?.toUpperCase() },
-  { header: 'country', value: (r) => payout(r)?.country ?? collection(r)?.country },
+  { header: 'settlement_amount', value: (r) => { const o = onramp(r); return o ? decimal(o.amount_fiat ?? o.amount_ghs) : decimal(payout(r)?.settlement_amount); } },
+  { header: 'settlement_currency', value: (r) => { const o = onramp(r); return o ? (o.currency ?? 'GHS').toUpperCase() : payout(r)?.to_currency?.toUpperCase(); } },
+  { header: 'country', value: (r) => payout(r)?.country ?? collection(r)?.country ?? onramp(r)?.country },
   { header: 'asset', value: (r) => assetAmount(r).asset },
   { header: 'asset_amount', value: (r) => decimal(assetAmount(r).amount) },
   { header: 'asset_fee', value: (r) => decimal(assetAmount(r).fee) },
