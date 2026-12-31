@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import { depositQRValue } from '@/lib/branta';
+import { BrantaNote } from '@/components/shared/BrantaNote';
 import { AlertTriangle, ArrowUpRight, Inbox, RefreshCw, Smartphone } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -137,9 +139,10 @@ function DepositDialog({ asset, addresses, networks, onCreated, onClose }: { ass
             <div className="space-y-3">
               <div className="flex justify-center">
                 <div className="rounded-lg border bg-white p-3" role="img" aria-label="Deposit address QR code">
-                  <QRCodeSVG value={current.address} size={188} />
+                  <QRCodeSVG value={depositQRValue(current.address, asset, current.branta)} size={188} level="M" />
                 </div>
               </div>
+              <BrantaNote branta={current.branta} asset={asset} />
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium">{networkLabel(current.chain)} address</span>
