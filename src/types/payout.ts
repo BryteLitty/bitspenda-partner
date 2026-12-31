@@ -1,3 +1,5 @@
+import type { BrantaProof } from '@/lib/branta';
+
 export interface Payout {
   id: string;
   quote_id: string;
@@ -38,6 +40,8 @@ export interface Payout {
   /** Deposit-funded only: where to send it, and on which network ("tron" or "bsc"). */
   deposit_address?: string;
   deposit_chain?: string;
+  /** Deposit-funded only: Branta's QR per coin, so a wallet can verify the address. */
+  branta?: BrantaProof;
   /** Deposit-funded only: when the address stops accepting the deposit. */
   deposit_expires_at?: string;
   /** Deposit-funded only: what came back to the stablecoin balance from the deposit, if anything did. */

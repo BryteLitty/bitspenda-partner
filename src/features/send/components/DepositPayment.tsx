@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import { depositQRValue } from '@/lib/branta';
+import { BrantaNote } from '@/components/shared/BrantaNote';
 import { AlertTriangle, Clock, Coins, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -112,8 +114,9 @@ export function DepositPayment({ result, asset: chosenAsset, currencySymbol, acc
           {result.deposit_address ? (
             <>
               <div className="flex justify-center rounded-lg border bg-white p-4" role="img" aria-label="Deposit address QR code">
-                <QRCodeSVG value={result.deposit_address} size={180} level="M" includeMargin />
+                <QRCodeSVG value={depositQRValue(result.deposit_address, asset, result.branta)} size={180} level="M" includeMargin />
               </div>
+              <BrantaNote branta={result.branta} asset={asset} />
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">

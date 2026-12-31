@@ -1,3 +1,5 @@
+import type { BrantaProof } from '@/lib/branta';
+
 // Stablecoin balance types (USDT / USDC). Amounts are decimal strings, e.g. "12.500000".
 
 export type StablecoinWithdrawalStatus = 'processing' | 'succeeded' | 'failed';
@@ -22,6 +24,8 @@ export interface DepositAddress {
   /** The stablecoins this address receives. */
   assets: string[];
   created_at: string;
+  /** Present once the address is registered with Branta. */
+  branta?: BrantaProof;
 }
 
 export interface DepositAddressListResponse {
